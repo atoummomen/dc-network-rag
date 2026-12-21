@@ -93,6 +93,12 @@ def test_split_respects_size_and_overlap() -> None:
     assert parts[-1].endswith("w999")
 
 
+def test_a_header_that_leaves_no_room_is_an_error() -> None:
+    header = "h " * (MAX_TOKENS - OVERLAP_TOKENS)
+    with pytest.raises(ValueError, match="header"):
+        list(ingest.split(header, "a b c", words))
+
+
 def test_search_filters_on_incident_and_device(monkeypatch: pytest.MonkeyPatch) -> None:
     client = QdrantClient(":memory:")
     client.create_collection(

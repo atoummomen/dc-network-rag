@@ -75,7 +75,10 @@ def derive_s06(source: Path, run_id: str, out: Path) -> dict[str, Any]:
 
 def main(argv: list[str]) -> int:
     """Exit 0 when every run is valid. A failed restore raises and stops here."""
-    name = argv[1]
+    name = argv[1] if len(argv) == 2 else ""
+    if name not in SETS:
+        print(f"usage: python -m sim.run_all {'|'.join(SETS)}", file=sys.stderr)
+        return 2
     done = [execute(load_scenario(SCENARIOS / f"{sid}.yaml")) for sid in SETS[name]]
     if name == "dev" and done[0]["status"] == "ok":
         run_id = new_run_id("S06")

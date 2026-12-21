@@ -57,6 +57,8 @@ def describe(name: str) -> tuple[str, str] | None:
 def split(header: str, body: str, spans: Callable[[str], Spans]) -> Iterator[str]:
     """Windows of at most MAX_TOKENS, each starting with the header."""
     size = MAX_TOKENS - len(spans(header)) - 2  # the model adds [CLS] and [SEP]
+    if size <= OVERLAP_TOKENS:
+        raise ValueError("the header leaves no room for text in a chunk")
     tokens = spans(body)
     start = 0
     while start < len(tokens):

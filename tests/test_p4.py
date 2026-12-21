@@ -1,6 +1,9 @@
 """Change events, rules, grounded answers, the LLM client and scoring. Fake clients only."""
 
 import json
+import shutil
+import subprocess
+import sys
 import time
 from collections.abc import Callable
 from datetime import timedelta
@@ -12,7 +15,7 @@ import pytest
 
 from dcrag import diagnose, env, llm, sparse
 from dcrag.ask import show
-from dcrag.config import CORPUS, RETRIES
+from dcrag.config import CORPUS, RETRIES, ROOT
 from dcrag.diagnose import ABSTAIN, Answer, Diagnosis, request, validate
 from dcrag.events import Event, EvidenceError, change_events, group, interface_to
 from dcrag.ingest import LEAK, log_time
@@ -305,7 +308,8 @@ def gemini(
 
 
 def ok(text: str) -> httpx.Response:
-    response = httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+    choice = {"finish_reason": "stop", "message": {"content": text}}
+    response = httpx.Response(200, json={"choices": [choice]})
     response.elapsed = timedelta(seconds=1.5)
     return response
 
@@ -326,6 +330,81 @@ def test_429_gives_up_after_the_last_retry_and_caches_nothing(gemini: Any, tmp_p
     assert not (tmp_path / "responses").exists()
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"json": {"error": {"message": "overloaded"}}},
+        {"json": {"choices": []}},
+        {"json": {"choices": [{"finish_reason": "stop", "message": None}]}},
+        {"json": {"choices": [{"finish_reason": "length", "message": {"content": '{"de'}}]}},
+        {"json": []},
+        {"text": "<html>gateway</html>"},
+    ],
+)
+def test_a_bad_reply_with_status_200_is_an_error_and_not_cached(
+    gemini: Any, bad: dict[str, Any]
+) -> None:
+    client, _ = gemini([httpx.Response(200, **bad), ok("fine")])
+    with pytest.raises(llm.LLMError):
+        client.complete({"model": "m"}, "inc")
+    assert client.complete({"model": "m"}, "inc")["content"] == "fine"
+
+
+def test_retry_after_is_followed_up_to_a_minute(gemini: Any) -> None:
+    client, waits = gemini(
+        [
+            httpx.Response(429, headers={"Retry-After": "7"}),
+            httpx.Response(429, headers={"Retry-After": "36540"}),
+            ok("hi"),
+        ]
+    )
+    client.complete({"model": "m"}, "inc")
+    assert waits == [7, 60]
+
+
+def test_a_saved_answer_needs_no_key(monkeypatch: pytest.MonkeyPatch, gemini: Any) -> None:
+    client, _ = gemini([ok("saved")])
+    client.complete({"model": "m"}, "inc")
+    monkeypatch.setattr(llm, "read_env", dict)
+    assert llm.Gemini().complete({"model": "m"}, "inc")["content"] == "saved"
+    with pytest.raises(llm.LLMError, match="LLM_BASE_URL and LLM_API_KEY"):
+        llm.Gemini().complete({"model": "other"}, "inc")
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["dcrag.ask", "4a4ba40dd6e2", "a question that was never asked"],
+        ["evaluation.diagnose"],
+        ["evaluation.diagnose", "bogus"],
+        ["evaluation.diagnose", "dev"],
+        ["evaluation.freeze"],
+        ["sim.run_all"],
+        ["sim.run_all", "bogus"],
+    ],
+)
+def test_commands_explain_what_is_missing(tmp_path: Path, args: list[str]) -> None:
+    # A copy without .env and without raw runs, like a fresh clone.
+    clone = tmp_path / "clone"
+    for part in ("dcrag", "evaluation", "sim", "topology", "data/eval"):
+        shutil.copytree(ROOT / part, clone / part)
+    done = subprocess.run(
+        [sys.executable, "-m", *args], cwd=clone, capture_output=True, text=True, check=False
+    )
+    assert done.returncode != 0
+    assert "Traceback" not in done.stderr and (done.stderr + done.stdout).strip()
+    assert (clone / "data/eval/corpus/4a4ba40dd6e2").is_dir()
+
+
+def test_short_keys_are_hidden_too(monkeypatch: pytest.MonkeyPatch, gemini: Any) -> None:
+    client, _ = gemini([httpx.Response(400, text="bad key short-key-12")])
+    settings = {"LLM_BASE_URL": "https://x.test", "LLM_API_KEY": "short-key-12"}
+    monkeypatch.setattr(llm, "read_env", lambda: settings)
+    with pytest.raises(llm.LLMError) as err:
+        client.complete({"model": "m"}, "inc")
+    assert "short-key-12" not in str(err.value)
+
+
 def test_errors_never_show_the_key(gemini: Any) -> None:
     client, waits = gemini([httpx.Response(400, text=f"bad key {SECRET} at https://example.test")])
     with pytest.raises(llm.LLMError) as err:
@@ -335,9 +414,12 @@ def test_errors_never_show_the_key(gemini: Any) -> None:
 
 
 def test_env_file_is_parsed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    (tmp_path / ".env").write_text('# note=1\nA=x=y\nB="quoted"\n\nC=\n')
+    (tmp_path / ".env").write_text(
+        '# note=1\nA=x=y\nB="quo # ted"\n\nC=\nD=plain  # a note\nexport E=out\nF=a#b\n'
+    )
     monkeypatch.setattr(env, "ROOT", tmp_path)
-    assert env.read_env() == {"A": "x=y", "B": "quoted", "C": ""}
+    wanted = {"A": "x=y", "B": "quo # ted", "C": "", "D": "plain", "E": "out", "F": "a#b"}
+    assert env.read_env() == wanted
 
 
 # Freeze and scoring
@@ -349,6 +431,21 @@ def test_env_file_is_parsed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
 def test_freeze_finds_leaks_and_never_repeats_a_secret(text: str) -> None:
     found = freeze.problem("pre_config_leaf1.txt", f"line {text}", ["hunter2"])
     assert found and "hunter2" not in found
+
+
+def test_a_failed_freeze_keeps_the_old_corpus(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    old = write(tmp_path / "corpus" / "old", {"a.txt": "kept"})
+    monkeypatch.setattr(freeze, "CORPUS", tmp_path / "corpus")
+
+    def disk_full(self: Path, text: str) -> int:
+        raise OSError("no space left")
+
+    monkeypatch.setattr(Path, "write_text", disk_full)
+    with pytest.raises(OSError, match="no space"):
+        freeze.replace_corpus({("new", "b.txt"): "text"})
+    assert (old / "a.txt").read_text() == "kept"
 
 
 def test_committed_corpus_is_clean() -> None:

@@ -227,7 +227,11 @@ def main(argv: list[str]) -> int:
         return 2
     client = Gemini()
     models = LLM_CANDIDATES if name == "dev" else (LLM_MODEL,)
-    missing = set(models) - client.models()
+    try:
+        missing = set(models) - client.models()
+    except LLMError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 1
     if missing:
         print(f"not offered by the endpoint: {sorted(missing)}")
         return 1

@@ -25,8 +25,24 @@ def problem(name: str, text: str, secrets: list[str]) -> str | None:
     return f"{name} holds {leak[0]!r}" if leak else None
 
 
+def replace_corpus(files: dict[tuple[str, str], str]) -> None:
+    """Write the new corpus beside the old one, and swap them only when it is complete."""
+    new = CORPUS.with_name(CORPUS.name + ".new")
+    shutil.rmtree(new, ignore_errors=True)
+    for (incident, name), text in files.items():
+        (new / incident).mkdir(parents=True, exist_ok=True)
+        (new / incident / name).write_text(text)
+    if CORPUS.exists():
+        shutil.rmtree(CORPUS)
+    new.replace(CORPUS)
+
+
 def main() -> None:
     secrets = [value for value in read_env().values() if value]
+    if not secrets:
+        raise SystemExit("no .env, so the files cannot be checked for its values")
+    if not all((SETS / f"{name}.json").exists() for name in ("dev", "test")):
+        raise SystemExit("run make run-all and make run-test first")
     files: dict[tuple[str, str], str] = {}
     labels: dict[str, dict[str, Any]] = {}
     for name in ("dev", "test"):
@@ -46,11 +62,7 @@ def main() -> None:
     problems = [p for (_, n), text in files.items() if (p := problem(n, text, secrets))]
     if problems:
         raise SystemExit("not frozen:\n" + "\n".join(problems))
-    if CORPUS.exists():
-        shutil.rmtree(CORPUS)
-    for (incident, name), text in files.items():
-        (CORPUS / incident).mkdir(parents=True, exist_ok=True)
-        (CORPUS / incident / name).write_text(text)
+    replace_corpus(files)
     LABELS.write_text(json.dumps(labels, indent=2) + "\n")
     print(f"froze {len(files)} files of {len(labels)} incidents, no leaks found")
 

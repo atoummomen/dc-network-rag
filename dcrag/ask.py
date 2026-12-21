@@ -4,6 +4,7 @@ import sys
 
 from dcrag.config import CORPUS, LLM_MODEL
 from dcrag.diagnose import QUESTION, Answer, diagnose
+from dcrag.events import EvidenceError
 from dcrag.llm import Gemini, LLMError
 
 
@@ -21,7 +22,7 @@ def show(answer: Answer) -> str:
 
 def main(argv: list[str]) -> int:
     incident = argv[1] if len(argv) > 1 else ""
-    known = sorted(p.name for p in CORPUS.iterdir())
+    known = sorted(p.name for p in CORPUS.iterdir()) if CORPUS.exists() else []
     if incident not in known:
         print(f"unknown incident {incident!r}. Known: {', '.join(known)}", file=sys.stderr)
         return 2
@@ -31,7 +32,7 @@ def main(argv: list[str]) -> int:
     question = " ".join(argv[2:]).strip() or QUESTION
     try:
         print(show(diagnose(Gemini(), LLM_MODEL, incident, question)))
-    except LLMError as err:
+    except (LLMError, EvidenceError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 1
     return 0
