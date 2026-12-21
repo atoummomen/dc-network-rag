@@ -16,16 +16,29 @@ topology:
         - {{ r.name }}/vtysh.conf:/etc/frr/vtysh.conf
         - ../../data/runs/{{ lab }}/{{ r.name }}:/var/log/frr
         - {{ r.name }}/setup.sh:/setup.sh:ro
+{% if r.role == "edge" %}
+        - {{ r.name }}/nat.nft:/etc/dc/nat.nft:ro
+{% endif %}
       exec:
         - sh /setup.sh
 {% endfor %}
 {% for h in hosts %}
     {{ h.name }}:
       kind: linux
-      image: {{ images.host }}
-      cmd: sleep infinity
+      image: {{ h.image }}
+{% if h.cmd %}
+      cmd: {{ h.cmd }}
+{% endif %}
+{% if h.env %}
+      env:
+{% for k, v in h.env.items() %}
+        {{ k }}: {{ v }}
+{% endfor %}
+{% endif %}
       binds:
-        - {{ h.name }}/setup.sh:/setup.sh:ro
+{% for b in h.binds %}
+        - {{ b }}
+{% endfor %}
       exec:
         - sh /setup.sh
 {% endfor %}

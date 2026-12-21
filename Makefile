@@ -6,9 +6,14 @@ CLAB := topology/generated/$(LAB).clab.yml
 gen:
 	uv run python topology/generate.py
 
-up:
+up: data/secrets/db_password
 	mkdir -p data/runs
 	sudo containerlab deploy -t $(CLAB)
+
+# DB password for db1 and api1, copied from .env (gitignored). Lab-only value.
+data/secrets/db_password: .env
+	mkdir -p data/secrets
+	. ./.env && test -n "$$DB_PASSWORD" && umask 077 && printf '%s' "$$DB_PASSWORD" > $@
 
 down:
 	sudo containerlab destroy -t $(CLAB) --cleanup

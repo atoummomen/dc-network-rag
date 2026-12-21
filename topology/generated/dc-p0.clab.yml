@@ -85,30 +85,39 @@ topology:
         - edge1/vtysh.conf:/etc/frr/vtysh.conf
         - ../../data/runs/dc-p0/edge1:/var/log/frr
         - edge1/setup.sh:/setup.sh:ro
+        - edge1/nat.nft:/etc/dc/nat.nft:ro
       exec:
         - sh /setup.sh
     web1:
       kind: linux
-      image: alpine:3.20
-      cmd: sleep infinity
+      image: nginx:1.27.5-alpine3.21@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
       binds:
         - web1/setup.sh:/setup.sh:ro
+        - web1/default.conf:/etc/nginx/conf.d/default.conf:ro
+        - ../../services/web/index.html:/usr/share/nginx/html/index.html:ro
       exec:
         - sh /setup.sh
     api1:
       kind: linux
-      image: alpine:3.20
+      image: python:3.12.10-alpine3.21@sha256:9c51ecce261773a684c8345b2d4673700055c513b4d54bc0719337d3e4ee552e
       cmd: sleep infinity
       binds:
         - api1/setup.sh:/setup.sh:ro
+        - ../../services/api/app.py:/srv/api/app.py:ro
+        - ../../data/secrets/db_password:/run/secrets/db_password:ro
       exec:
         - sh /setup.sh
     db1:
       kind: linux
-      image: alpine:3.20
-      cmd: sleep infinity
+      image: postgres:16.9-alpine3.21@sha256:36e8aabaa6fa6037537cff64011fa45a200fe2ba202141b9aca48cff3df7ad42
+      env:
+        POSTGRES_DB: inventory
+        POSTGRES_PASSWORD_FILE: /run/secrets/db_password
       binds:
         - db1/setup.sh:/setup.sh:ro
+        - ../../services/db/seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+        - ../../data/secrets/db_password:/run/secrets/db_password:ro
+        - db1/firewall.nft:/etc/dc/firewall.nft:ro
       exec:
         - sh /setup.sh
     inet1:
@@ -117,6 +126,7 @@ topology:
       cmd: sleep infinity
       binds:
         - inet1/setup.sh:/setup.sh:ro
+        - ../../data/runs/dc-p0/inet1:/var/log/traffic
       exec:
         - sh /setup.sh
   links:

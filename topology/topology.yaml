@@ -19,10 +19,10 @@ routers:
   edge1: {role: edge, asn: 65200, loopback: 10.255.0.254/32, default_via: 192.0.2.2}
 
 hosts:
-  web1: {leaf: leaf1, ip: 10.10.10.11/24, gateway: 10.10.10.1}
-  api1: {leaf: leaf2, ip: 10.10.20.11/24, gateway: 10.10.20.1}
-  db1: {leaf: leaf3, ip: 10.10.30.11/24, gateway: 10.10.30.1}
-  inet1: {gateway: 192.0.2.1, loopback: 203.0.113.10/32}  # its 192.0.2.2 address is on the edge1-inet1 link
+  web1: {leaf: leaf1, ip: 10.10.10.11/24, gateway: 10.10.10.1, image: nginx, service: web}
+  api1: {leaf: leaf2, ip: 10.10.20.11/24, gateway: 10.10.20.1, image: python, service: api}
+  db1: {leaf: leaf3, ip: 10.10.30.11/24, gateway: 10.10.30.1, image: postgres, service: db}
+  inet1: {gateway: 192.0.2.1, loopback: 203.0.113.10/32, traffic: true}  # its 192.0.2.2 address is on the edge1-inet1 link
 
 # Router-to-router and edge-to-inet1 links. Each end has its own address.
 links:
