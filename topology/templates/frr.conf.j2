@@ -11,6 +11,13 @@ interface {{ i.name }}
 interface lo
  ip address {{ r.loopback }}
 !
+bfd
+ profile FAST
+  transmit-interval 300
+  receive-interval 300
+  detect-multiplier 3
+ !
+!
 {% if r.role == "leaf" %}
 ip prefix-list ANNOUNCE seq 10 permit {{ r.loopback }}
 ip prefix-list ANNOUNCE seq 20 permit {{ r.subnet }}
@@ -35,6 +42,7 @@ router bgp {{ r.asn }}
  no bgp default ipv4-unicast
 {% for n in r.neighbors %}
  neighbor {{ n.ip }} remote-as {{ n.asn }}
+ neighbor {{ n.ip }} bfd profile FAST
 {% endfor %}
  !
  address-family ipv4 unicast
