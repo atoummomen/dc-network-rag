@@ -1,11 +1,12 @@
 """Validate a scenario, and hold its fault for the length of a with-block, then restore it.
 
-The restore runs in a finally block, so it happens on normal exit, on an exception,
-and on SIGTERM/SIGINT when the runner converts them to exceptions.
+The restore runs in a finally block, so it happens on normal exit, on an exception, and on
+SIGINT, SIGTERM and SIGHUP. Only SIGKILL or a power loss can leave the fault in place.
 """
 
 import contextlib
 import json
+import signal
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -79,6 +80,34 @@ def load_scenario(path: Path) -> dict[str, Any]:
     return data
 
 
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+class Interrupted(SystemExit):
+    """A signal, raised as an exception so that the restore still runs."""
+
+
+def _mute() -> None:
+    for sig in SIGNALS:
+        signal.signal(sig, signal.SIG_IGN)
+
+
+def _interrupt(signum: int, frame: object) -> None:
+    _mute()  # one signal is enough: more of them must not stop the restore
+    raise Interrupted(128 + signum)
+
+
+@contextlib.contextmanager
+def interruptible() -> Iterator[None]:
+    """Turn Ctrl-C, SIGTERM and a closed terminal into Interrupted inside the block."""
+    before = {sig: signal.signal(sig, _interrupt) for sig in SIGNALS}
+    try:
+        yield
+    finally:
+        for sig, handler in before.items():
+            signal.signal(sig, handler)
+
+
 @contextlib.contextmanager
 def inject_fault(scenario: dict[str, Any], run_dir: Path) -> Iterator[dict[str, Any]]:
     """Apply the fault, observe its symptom, yield the injection record, then restore.
@@ -106,20 +135,8 @@ def inject_fault(scenario: dict[str, Any], run_dir: Path) -> Iterator[dict[str, 
 
     save(f"readback_pre_{node}.txt", before)
     check_healthy("before")
-    try:
-        t0 = time.monotonic()
-        record["injected_at"] = utc_now()
-        fault.apply(scenario)
-        symptom = fault.symptom(scenario, t0)
-        during = fault.read_back(scenario)
-        save(f"readback_during_{node}.txt", during)
-        record["applied"] = fault.active(during)
-        record["symptom_observed"] = symptom.observed
-        record["symptom"] = symptom.line
-        record["bfd_down_ms"] = symptom.bfd_down_ms
-        save("injection.json", json.dumps(record, indent=2) + "\n")
-        yield record
-    finally:
+
+    def restore() -> None:
         try:
             fault.restore(scenario, before)
             for _ in range(10):  # an interface needs a moment to report UP again
@@ -129,9 +146,29 @@ def inject_fault(scenario: dict[str, Any], run_dir: Path) -> Iterator[dict[str, 
                 time.sleep(1)
             else:
                 raise RuntimeError(f"read-back differs from before the fault:\n{after}")
-        except RuntimeError as err:
+        except Exception as err:
             raise RestoreError(f"RESTORE FAILED: {node} may still be faulted: {err}") from err
         save(f"readback_post_{node}.txt", after)
         record["restored_at"] = utc_now()
+
+    with interruptible():
+        try:
+            try:
+                t0 = time.monotonic()
+                record["injected_at"] = utc_now()
+                fault.apply(scenario)
+                symptom = fault.symptom(scenario, t0)
+                during = fault.read_back(scenario)
+                save(f"readback_during_{node}.txt", during)
+                record["applied"] = fault.active(during)
+                record["symptom_observed"] = symptom.observed
+                record["symptom"] = symptom.line
+                record["bfd_down_ms"] = symptom.bfd_down_ms
+                save("injection.json", json.dumps(record, indent=2) + "\n")
+                yield record
+            finally:
+                _mute()
+        finally:  # outside, so that a signal just before _mute() cannot skip it
+            restore()
         check_healthy("after")
         save("injection.json", json.dumps(record, indent=2) + "\n")

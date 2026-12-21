@@ -64,7 +64,10 @@ def docker(
     for key, value in (env or {}).items():
         args += ["-e", f"{key}={value}"]
     args += [f"clab-{LAB}-{node}", *cmd]
-    return subprocess.run(args, capture_output=True, text=True, check=False, input=stdin)
+    # Its own session: Ctrl-C in the terminal must not reach a docker client that is restoring.
+    return subprocess.run(
+        args, capture_output=True, text=True, check=False, input=stdin, start_new_session=True
+    )
 
 
 def must(node: str, *cmd: str) -> str:

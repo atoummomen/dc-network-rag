@@ -3,7 +3,6 @@
 Usage: python -m sim.run sim/scenarios/S01.yaml
 """
 
-import signal
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,21 +12,12 @@ from sim import collect, ground_truth
 from sim.inject import ScenarioError, load_scenario
 
 
-class Interrupted(SystemExit):
-    """Raised on SIGTERM so the injector's finally block still restores the lab."""
-
-
-def _on_term(signum: int, frame: object) -> None:
-    raise Interrupted(128 + signum)
-
-
 def new_run_id(scenario_id: str) -> str:
     return f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{scenario_id}"
 
 
 def execute(scenario: dict[str, Any]) -> dict[str, Any]:
     """Run one scenario and return its manifest. Only status ok gets a ground-truth file."""
-    signal.signal(signal.SIGTERM, _on_term)
     run_id = new_run_id(scenario["scenario_id"])
     manifest = collect.run(scenario, run_id, collect.RUNS / run_id)
     print(f"{run_id}: status {manifest['status']}")

@@ -1,8 +1,11 @@
 """Fault registry, validity gate and S06 derivation, against a stateful fake lab (no docker)."""
 
 import json
+import os
+import signal
 import subprocess
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +44,9 @@ class Lab:
         self.nat_source = "192.0.2.1"
         self.symptoms = True  # False: the fault applies but nothing visible breaks
         self.broken_restore = False
+        self.docker_missing = False
         self.log: list[str] = []
+        self.hook: Callable[[str], None] = lambda cmd: None  # runs after each command
 
     def state(self) -> tuple[Any, ...]:
         return (self.link_up, dict(self.asn), dict(self.mtu), list(self.rules), self.nat)
@@ -50,9 +55,12 @@ class Lab:
         self.clock += seconds
 
     def run(self, args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        if self.docker_missing:
+            raise FileNotFoundError("docker")
         cmd = " ".join(args)
         self.log.append(cmd)
         rc, out = self.answer(args, cmd)
+        self.hook(cmd)
         return subprocess.CompletedProcess(args, rc, out, "")
 
     def answer(self, args: list[str], cmd: str) -> tuple[int, str]:
@@ -165,6 +173,57 @@ def test_restore_that_changes_nothing_raises(lab: Lab) -> None:
     manifest = json.loads(next(collect.RUNS.glob("*/manifest.json")).read_text())
     assert manifest["status"] == "invalid_fault"
     assert not collect.TRUTH.exists()
+
+
+INTERRUPTS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
+
+
+@pytest.mark.parametrize("sig", INTERRUPTS)
+@pytest.mark.parametrize("sid", BY_FAULT.values())
+def test_a_signal_during_the_fault_still_restores(lab: Lab, sid: str, sig: signal.Signals) -> None:
+    # collect.run is what sim.recovery calls, so the runner cannot be the one to handle signals.
+    clean = lab.state()
+
+    def kill_once(cmd: str) -> None:
+        if lab.state() != clean:
+            lab.hook = lambda _: None
+            os.kill(os.getpid(), sig)
+
+    lab.hook = kill_once
+    with pytest.raises(SystemExit) as stop:
+        collect.run(scenario(sid), "RUN", collect.RUNS / "RUN")
+    assert stop.value.code == 128 + sig
+    assert lab.state() == clean
+
+
+@pytest.mark.parametrize("sig", INTERRUPTS)
+def test_more_signals_during_the_restore_do_not_stop_it(lab: Lab, sig: signal.Signals) -> None:
+    clean = lab.state()
+
+    def kill(cmd: str) -> None:
+        if lab.state() != clean:  # at every command until the lab is clean again
+            os.kill(os.getpid(), sig)
+
+    lab.hook = kill
+    with pytest.raises(SystemExit):
+        collect.run(scenario("S03"), "RUN", collect.RUNS / "RUN")
+    assert lab.state() == clean
+
+
+def test_signal_handlers_are_put_back(lab: Lab) -> None:
+    before = [signal.getsignal(s) for s in INTERRUPTS]
+    run.execute(scenario("S02"))
+    assert [signal.getsignal(s) for s in INTERRUPTS] == before
+
+
+def test_a_restore_error_of_any_kind_is_loud(lab: Lab) -> None:
+    def no_docker(cmd: str) -> None:
+        if "eth2 mtu 1400" in cmd:
+            lab.docker_missing = True
+
+    lab.hook = no_docker
+    with pytest.raises(RestoreError, match="RESTORE FAILED"):
+        run.execute(scenario("S03"))
 
 
 def test_already_active_fault_is_not_injected(lab: Lab, tmp_path: Path) -> None:
