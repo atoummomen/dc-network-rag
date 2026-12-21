@@ -23,7 +23,7 @@ HOSTS = ["web1", "api1", "db1", "inet1"]
 ESTABLISHED_ENDS = 16  # 8 eBGP sessions seen from both ends, as in scripts/verify.sh
 CONVERGE_TIMEOUT_S = 60
 BASELINE_S, HOLD_S = 3.0, 5.0
-MIN_BASELINE_EXTRA = 20  # eth1 TX packets during the pre-fault window, with the link UP
+MIN_BASELINE_EXTRA = 20  # eth1 packets above idle in BASELINE_S; one flow sends about 30
 
 
 def _rel(path: Path) -> str:
@@ -133,24 +133,21 @@ def invalid_reasons(record: dict[str, Any], scenario_id: str, converged: bool) -
     return reasons
 
 
-def start_probes(run_dir: Path, manifest: dict[str, Any]) -> dict[int, str]:
-    """Measure which uplink each flow uses, start the flows, and set path_exercised."""
-    calibration = probe.calibrate()
-    paths = {sport: c["path"] for sport, c in calibration.items()}
-    (run_dir / "calibration.json").write_text(
-        json.dumps({str(s): c for s, c in calibration.items()}, indent=2) + "\n"
-    )
-    manifest["artifacts"]["calibration.json"] = _rel(run_dir / "calibration.json")
+def start_probes(manifest: dict[str, Any]) -> None:
+    """Start the flows, and set path_exercised: eth1 must carry some of them before the fault."""
+
+    def eth1_packets() -> int:
+        before = probe.tx_packets("eth1")
+        time.sleep(BASELINE_S)
+        return probe.tx_packets("eth1") - before
+
+    idle = eth1_packets()
     probe.start_receiver()
     for sport in probe.FLOW_PORTS:
         probe.start_flow(sport)
-    before = probe.tx_all()
-    time.sleep(BASELINE_S)
-    baseline_eth1 = probe.tx_packets("eth1") - before["eth1"]
-    manifest["calibration"] = {str(s): path for s, path in paths.items()}
-    manifest["path_exercised"] = "eth1" in paths.values() and baseline_eth1 >= MIN_BASELINE_EXTRA
-    manifest["baseline_tx_eth1_packets"] = baseline_eth1
-    return paths
+    extra = eth1_packets() - idle
+    manifest["eth1_probe_packets"] = extra
+    manifest["path_exercised"] = extra >= MIN_BASELINE_EXTRA
 
 
 def stop_probes() -> tuple[dict[int, int], list[tuple[int, int]]]:
@@ -207,7 +204,7 @@ def _collect(scenario: dict[str, Any], run_dir: Path, manifest: dict[str, Any]) 
     probes_running = probing
     try:
         if probing:
-            paths = start_probes(run_dir, manifest)
+            start_probes(manifest)
             if not manifest["path_exercised"]:
                 manifest.update(status="invalid_path", finished_at=utc_now(), recovery=None)
                 return
@@ -227,12 +224,14 @@ def _collect(scenario: dict[str, Any], run_dir: Path, manifest: dict[str, Any]) 
 
         if probing:
             probes_running = False
-            analysis = probe.analyze(*stop_probes(), paths)
+            analysis = probe.analyze(*stop_probes())
             (run_dir / "probe_loss.json").write_text(json.dumps(analysis, indent=2) + "\n")
             artifacts["probe_loss.json"] = _rel(run_dir / "probe_loss.json")
             manifest["flows"] = analysis["flows"]
-            manifest["per_path"] = analysis["per_path"]
-            manifest["recovery"] = {"path": "eth1", "recovery_ms": analysis["recovery_ms"]}
+            manifest["recovery"] = {
+                "recovery_ms": analysis["recovery_ms"],
+                "scope": "web1 to api1 when leaf1 loses its own eth1",
+            }
 
     finally:
         if probes_running:

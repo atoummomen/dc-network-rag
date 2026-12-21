@@ -263,7 +263,7 @@ def test_probe_flows_are_stopped_however_s01_ends(
     monkeypatch.setattr(
         collect,
         "start_probes",
-        lambda run_dir, manifest: manifest.update(path_exercised=True) or {},
+        lambda manifest: manifest.update(path_exercised=True),
     )
     lab.broken_restore = broken
     if not broken:

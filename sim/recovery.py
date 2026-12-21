@@ -1,7 +1,7 @@
 """P0 recovery check: the same measurement as the P1b collector, for scripts/recovery.sh.
 
 Takes leaf1 eth1 down (the spine1 uplink) for the S01 window while UDP probe flows run from web1
-to api1. Exit 0 only if the probes crossed eth1 and the eth1 flows recovered within the target.
+to api1. Exit 0 only if probes crossed eth1 and the longest gap of any flow is within the target.
 """
 
 import sys
@@ -23,7 +23,7 @@ def main() -> int:
         print(f"RECOVERY FAILED: {manifest['status']} run, recovery not accepted")
         return 1
     recovery_ms = manifest["recovery"]["recovery_ms"]
-    print(f"path_exercised: true; eth1 flows: {manifest['per_path']['eth1']}")
+    print(f"path_exercised: true; {manifest['recovery']['scope']}")
     print(f"measured recovery: {recovery_ms} ms (target <= {TARGET_MS} ms)")
     ok = recovery_ms is not None and recovery_ms <= TARGET_MS
     print("RECOVERY OK" if ok else "RECOVERY FAILED")

@@ -1,5 +1,6 @@
 # Scenario schema: docs/PLAN.md, "P1b: fault catalog and ground-truth schema".
-# The same link as S01, failed at the spine1 end. leaf1 must detect it by BFD.
+# The same link as S01, failed at the spine1 end. The BFD timer on leaf1 is measured.
+# BGP does not wait for it: on a veth link the other end loses carrier at once.
 scenario_id: S01R
 fault_type: link_failure
 node: spine1

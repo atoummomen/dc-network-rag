@@ -41,7 +41,9 @@ class FakeLab:
         self.paths = paths
         self.reroute_ticks = reroute_ticks
         self.flows: dict[int, dict[str, Any]] = {}
-        self.rx_on = False
+        self.rx_ready_at = float("inf")  # a detached receiver needs a moment to bind
+        self.flip_after_first_start = False
+        self.started: set[int] = set()
         self.received: list[tuple[int, int]] = []
         self.calls: list[str] = []
 
@@ -62,7 +64,7 @@ class FakeLab:
                 path = "eth2" if path == "eth1" else "eth1"
                 flow["path"] = path
             self.tx[path] += 1
-            if self.rx_on:
+            if self.clock >= self.rx_ready_at:
                 self.received.append((sport, seq))
 
     def sleep(self, seconds: float) -> None:
@@ -102,7 +104,7 @@ class FakeLab:
         elif cmd[0] == "ping":
             out = "3 packets transmitted, 3 packets received\n"
         elif cmd[0] == "python3":
-            self.rx_on = True
+            self.rx_ready_at = self.clock + 0.3
         elif cmd[0] == "cat":
             target = cmd[1]
             if target.endswith(".seq"):
@@ -114,13 +116,20 @@ class FakeLab:
             script = cmd[2]
             if "mkfifo" in script:
                 sport = int(env["SP"])
-                self.flows[sport] = {"active": True, "count": 0, "path": self.paths[sport]}
+                path = self.paths[sport]
+                if self.flip_after_first_start and sport in self.started:
+                    path = "eth2" if path == "eth1" else "eth1"
+                self.started.add(sport)
+                self.flows[sport] = {"active": True, "count": 0, "path": path}
             elif "kill $(cat" in script:
                 self.flows[int(env["SP"])]["active"] = False
             elif ": >" in script:
                 self.received.clear()
             elif "pkill" in script:
-                self.rx_on = False
+                self.rx_ready_at = float("inf")
+            elif "/proc/net/udp" in script:
+                rc = 0 if self.clock >= self.rx_ready_at else 1
+                return subprocess.CompletedProcess(args, rc, "", "")
         return subprocess.CompletedProcess(args, 0, out, "")
 
     @staticmethod
@@ -146,22 +155,19 @@ def lab(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[..., FakeLa
     return make
 
 
-def test_classify_assigns_flow_to_the_uplink_that_rose() -> None:
-    assert probe.classify({"eth1": 60, "eth2": 2}) == "eth1"
-    assert probe.classify({"eth1": 3, "eth2": 55}) == "eth2"
-    assert probe.classify({"eth1": 20, "eth2": 20}) == "unknown"
-
-
-def test_analyze_gap_is_per_flow_and_recovery_uses_eth1_only() -> None:
+def test_analyze_reports_the_longest_gap_of_any_flow() -> None:
     sent = {41001: 10, 41002: 10}
     received = [(41001, s) for s in range(10) if s not in (3, 4)] + [
         (41002, s) for s in range(10) if s != 7
     ]
-    out = probe.analyze(sent, received, {41001: "eth1", 41002: "eth2"})
-    assert out["flows"]["41001"]["lost"] == 2
-    assert out["flows"]["41001"]["longest_gap_ms"] == 200
+    out = probe.analyze(sent, received)
+    assert out["flows"]["41001"] == {
+        "sent": 10,
+        "lost": 2,
+        "longest_gap_probes": 2,
+        "longest_gap_ms": 200,
+    }
     assert out["flows"]["41002"]["lost"] == 1
-    assert out["per_path"]["eth2"]["lost"] == 1
     assert out["recovery_ms"] == 200
 
 
@@ -178,20 +184,28 @@ def test_probe_that_never_crosses_eth1_is_invalid_not_zero_recovery(
     assert not (run_dir / "injection.json").exists()
 
 
-def test_loss_on_eth1_flow_is_reported_as_the_gap(
+def test_a_gap_counts_whatever_uplink_the_flow_was_expected_on(
     lab: Callable[..., FakeLab], tmp_path: Path
 ) -> None:
-    # Link down; the kernel reroutes eth1 flows after 5 lost probes (5 x 100 ms = 500 ms).
+    # A new socket can hash onto another uplink than the last one with the same port, so no
+    # label from an earlier socket may decide which gap is reported.
     fake = lab(PATHS, reroute_ticks=5)
+    fake.flip_after_first_start = True
     manifest = collect.run(load_scenario(S01), "RUN-GAP", tmp_path / "run")
     assert manifest["status"] == "ok" and manifest["path_exercised"] is True
-    assert "leaf1 ip link set eth1 down" in fake.calls
     assert "leaf1 ip link set eth1 up" in fake.calls
-    eth1_flow = manifest["flows"]["41001"]
-    assert (eth1_flow["path"], eth1_flow["lost"], eth1_flow["longest_gap_ms"]) == ("eth1", 5, 500)
-    assert manifest["flows"]["41002"]["lost"] == 0  # eth2 flow does not see the fault
-    assert manifest["recovery"] == {"path": "eth1", "recovery_ms": 500}
-    assert manifest["per_path"]["eth1"]["flows"] == 4
+    assert sorted(f["longest_gap_ms"] for f in manifest["flows"].values()) == [0] * 4 + [500] * 4
+    assert manifest["recovery"]["recovery_ms"] == 500
+    assert "path" not in str(manifest["flows"])
+
+
+def test_no_probe_is_lost_while_the_receiver_starts(
+    lab: Callable[..., FakeLab], tmp_path: Path
+) -> None:
+    lab(PATHS, reroute_ticks=0)
+    manifest = collect.run(load_scenario(S01), "RUN-START", tmp_path / "run")
+    assert manifest["recovery"]["recovery_ms"] == 0
+    assert all(f["lost"] == 0 for f in manifest["flows"].values())
 
 
 def test_ok_manifest_has_the_expected_shape(lab: Callable[..., FakeLab], tmp_path: Path) -> None:
@@ -199,27 +213,22 @@ def test_ok_manifest_has_the_expected_shape(lab: Callable[..., FakeLab], tmp_pat
     run_dir = tmp_path / "run"
     manifest = collect.run(load_scenario(S01), "RUN-SHAPE", run_dir)
     assert json.loads((run_dir / "manifest.json").read_text()) == manifest
-    for key in (
+    assert {
         "run_id",
         "scenario_id",
         "fault_type",
         "status",
         "path_exercised",
-        "calibration",
         "started_at",
         "injected_at",
         "restored_at",
         "finished_at",
         "flows",
-        "per_path",
         "recovery",
         "artifacts",
-    ):
-        assert key in manifest, key
-    assert set(manifest["calibration"]) == {str(s) for s in probe.FLOW_PORTS}
+    } <= set(manifest)
     assert {
         "probe_loss.json",
-        "calibration.json",
         "injection.json",
         "inet1_requests.log",
         "pre_interfaces_leaf1.txt",
