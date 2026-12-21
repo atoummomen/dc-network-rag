@@ -12,6 +12,7 @@ topology:
       binds:
         - spine1/frr.conf:/etc/frr/frr.conf
         - spine1/daemons:/etc/frr/daemons
+        - spine1/vtysh.conf:/etc/frr/vtysh.conf
         - ../../data/runs/dc-p0/spine1:/var/log/frr
         - spine1/setup.sh:/setup.sh:ro
       exec:
@@ -25,6 +26,7 @@ topology:
       binds:
         - spine2/frr.conf:/etc/frr/frr.conf
         - spine2/daemons:/etc/frr/daemons
+        - spine2/vtysh.conf:/etc/frr/vtysh.conf
         - ../../data/runs/dc-p0/spine2:/var/log/frr
         - spine2/setup.sh:/setup.sh:ro
       exec:
@@ -38,6 +40,7 @@ topology:
       binds:
         - leaf1/frr.conf:/etc/frr/frr.conf
         - leaf1/daemons:/etc/frr/daemons
+        - leaf1/vtysh.conf:/etc/frr/vtysh.conf
         - ../../data/runs/dc-p0/leaf1:/var/log/frr
         - leaf1/setup.sh:/setup.sh:ro
       exec:
@@ -51,6 +54,7 @@ topology:
       binds:
         - leaf2/frr.conf:/etc/frr/frr.conf
         - leaf2/daemons:/etc/frr/daemons
+        - leaf2/vtysh.conf:/etc/frr/vtysh.conf
         - ../../data/runs/dc-p0/leaf2:/var/log/frr
         - leaf2/setup.sh:/setup.sh:ro
       exec:
@@ -64,6 +68,7 @@ topology:
       binds:
         - leaf3/frr.conf:/etc/frr/frr.conf
         - leaf3/daemons:/etc/frr/daemons
+        - leaf3/vtysh.conf:/etc/frr/vtysh.conf
         - ../../data/runs/dc-p0/leaf3:/var/log/frr
         - leaf3/setup.sh:/setup.sh:ro
       exec:
@@ -77,6 +82,7 @@ topology:
       binds:
         - edge1/frr.conf:/etc/frr/frr.conf
         - edge1/daemons:/etc/frr/daemons
+        - edge1/vtysh.conf:/etc/frr/vtysh.conf
         - ../../data/runs/dc-p0/edge1:/var/log/frr
         - edge1/setup.sh:/setup.sh:ro
       exec:

@@ -13,6 +13,7 @@ topology:
       binds:
         - {{ r.name }}/frr.conf:/etc/frr/frr.conf
         - {{ r.name }}/daemons:/etc/frr/daemons
+        - {{ r.name }}/vtysh.conf:/etc/frr/vtysh.conf
         - ../../data/runs/{{ lab }}/{{ r.name }}:/var/log/frr
         - {{ r.name }}/setup.sh:/setup.sh:ro
       exec:

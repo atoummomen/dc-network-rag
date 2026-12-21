@@ -84,6 +84,7 @@ def render(topo: dict[str, Any]) -> dict[Path, str]:
         d = OUT / r["name"]
         files[d / "frr.conf"] = env.get_template("frr.conf.j2").render(r=r)
         files[d / "daemons"] = env.get_template("daemons.j2").render()
+        files[d / "vtysh.conf"] = env.get_template("vtysh.conf.j2").render()
         files[d / "setup.sh"] = env.get_template("setup-router.sh.j2").render(r=r)
     for h in model["hosts"]:
         files[OUT / h["name"] / "setup.sh"] = env.get_template("setup-host.sh.j2").render(h=h)
@@ -96,7 +97,9 @@ def main() -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     for name in topo["routers"]:  # FRR log bind-mount targets must exist before deploy
-        (ROOT / "data" / "runs" / topo["lab"] / name).mkdir(parents=True, exist_ok=True)
+        log_dir = ROOT / "data" / "runs" / topo["lab"] / name
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_dir.chmod(0o777)  # frr daemons (uid 100) write frr.log into this host dir
 
 
 if __name__ == "__main__":
