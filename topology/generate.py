@@ -95,6 +95,8 @@ def main() -> None:
     for path, text in render(topo).items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
+    for name in topo["routers"]:  # FRR log bind-mount targets must exist before deploy
+        (ROOT / "data" / "runs" / topo["lab"] / name).mkdir(parents=True, exist_ok=True)
 
 
 if __name__ == "__main__":
