@@ -1,0 +1,10 @@
+# Runtime output (collected logs, snapshots); never committed
+data/
+# Secrets
+.env
+# Python and tool caches
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/

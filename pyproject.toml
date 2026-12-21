@@ -1,0 +1,18 @@
+[project]
+name = "dc-network-rag"
+version = "0.0.1"
+requires-python = ">=3.12"
+dependencies = ["jinja2>=3.1", "pyyaml>=6.0"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "types-PyYAML>=6.0"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.mypy]
+strict = true
+files = ["topology", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
