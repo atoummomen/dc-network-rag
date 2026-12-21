@@ -1,28 +1,23 @@
-# Blocker: redeploy needs sudo
+# Blocker: the live FRR log still has the old permissions
 
-## State
+## What is done
 
-- The FRR `vtysh.conf` and log-directory fixes are committed and generated (see `docs/notes/p0.md`).
-- The lab running now was deployed before those fixes. Verify and recovery pass on it, but the gate requires a redeploy from the fixed config.
-- `sudo make down && sudo make up` needs a sudo password. This session cannot provide one.
+The fix is committed on `fix/log-permissions` (`topology/generate.py`). `make gen` now creates each router's `frr.log` with mode `666` before deploy, and it never touches a log FRR already owns.
 
-## Exact error
+## What is blocked
 
-```
-$ sudo -n true
-sudo: a password is required
-```
+The running lab was deployed before the fix. Its `data/runs/dc-p0/<router>/frr.log` files are owned by uid 100 with mode `600`, so the host user cannot read them. Replacing them needs a redeploy. `sudo make down` and `sudo make up` need root, and this session does not have it.
 
-## Commands for the user
+## Commands for the owner
 
-From the repo on `phase/p0`:
+Run these from the repo on `fix/log-permissions`:
 
 ```bash
 sudo make down
+rm data/runs/dc-p0/*/frr.log
+make gen
 sudo make up
-make verify
-make recovery
-scripts/test-verify-link-down.sh
+cat data/runs/dc-p0/spine1/frr.log
 ```
 
-After that, paste the output into `docs/notes/p0.md` (replace the "Outputs" section with the redeploy results), then `make lint && make test && make gen && git diff --exit-code`. Tag `p0-done` only after all gates pass.
+`rm` works without sudo, because the host user owns the directories. After `sudo make down`, FRR no longer holds the files. The last `cat` should work without sudo. Then run `make verify` and `make recovery`.
