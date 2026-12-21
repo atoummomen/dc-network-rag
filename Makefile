@@ -2,7 +2,7 @@ LAB := dc-p0
 CLAB := topology/generated/$(LAB).clab.yml
 QDRANT := qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23
 
-.PHONY: gen up down verify recovery test lint s01 s02 s03 s04 s05 s01r run-all run-test qdrant ingest index eval
+.PHONY: gen up down verify recovery test lint s01 s02 s03 s04 s05 s01r run-all run-test qdrant ingest index eval freeze eval-dev eval-test ask
 
 gen:
 	uv run python topology/generate.py
@@ -59,3 +59,15 @@ index: qdrant
 
 eval: qdrant
 	uv run python -m evaluation.run
+
+# Freeze the evidence of the latest dev and test sets into data/eval/corpus.
+freeze:
+	uv run python -m evaluation.freeze
+
+# Compare the candidate models on the dev set, or score the selected one on the test set.
+eval-dev eval-test:
+	uv run python -m evaluation.diagnose $(@:eval-%=%)
+
+# make ask INCIDENT=<id> Q="What is the root cause?"
+ask:
+	@uv run python -m dcrag.ask "$(INCIDENT)" "$(Q)"
