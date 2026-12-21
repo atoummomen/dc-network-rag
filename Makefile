@@ -1,7 +1,8 @@
 LAB := dc-p0
 CLAB := topology/generated/$(LAB).clab.yml
+QDRANT := qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23
 
-.PHONY: gen up down verify recovery test lint s01 s02 s03 s04 s05 s01r run-all
+.PHONY: gen up down verify recovery test lint s01 s02 s03 s04 s05 s01r run-all qdrant ingest index eval
 
 gen:
 	uv run python topology/generate.py
@@ -39,3 +40,18 @@ s01 s02 s03 s04 s05 s01r:
 # Every scenario in order, then S06 derived from the S01 run.
 run-all:
 	uv run python -m sim.run_all
+
+# Vector store on localhost only. Started once, then reused; its data is in a named volume.
+qdrant:
+	docker start dcrag-qdrant >/dev/null 2>&1 || docker run -d --name dcrag-qdrant \
+		-p 127.0.0.1:6333:6333 -v dcrag-qdrant:/qdrant/storage $(QDRANT)
+	curl -sf --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:6333/readyz
+
+ingest:
+	uv run python -m dcrag.ingest
+
+index: qdrant
+	uv run python -m dcrag.dense
+
+eval: qdrant
+	uv run python -m evaluation.run
