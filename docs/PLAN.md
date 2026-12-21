@@ -175,3 +175,10 @@ All fields are required:
 
 - `dcrag` never reads `data/ground_truth`. `sim/` never imports `dcrag`.
 - Gate: make lint, make test, make ingest (chunk count per incident), make index, make eval. The score is reported as it is, not tuned.
+
+## P3: hybrid retrieval ablation
+
+- BM25 (`rank_bm25`, library defaults) over the same chunks, and Reciprocal Rank Fusion with k = 60 over the first 50 results of dense and BM25.
+- `make eval` reports recall@5 and MRR on the unchanged P2 questions for dense, BM25 and hybrid, each with and without the device filter, in one table. The incident filter is always on.
+- No reranker and no LLM. Questions and parameters are not changed to improve a score.
+- Gate: make lint, make test, make eval reproduces the table in docs/notes/p3.md.
