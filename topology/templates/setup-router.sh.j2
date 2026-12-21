@@ -5,3 +5,17 @@ ip route del default dev eth0 2>/dev/null || true
 {% if r.get("default_via") %}
 ip route add default via {{ r.get("default_via") }}
 {% endif %}
+{% if r.role == "leaf" %}
+ip link add br0 type bridge vlan_filtering 1
+ip link set br0 up
+{% for p in r.host_ports %}
+ip link set {{ p }} master br0
+ip link set {{ p }} up
+bridge vlan del dev {{ p }} vid 1
+bridge vlan add dev {{ p }} vid {{ r.vlan }} pvid untagged
+{% endfor %}
+bridge vlan add dev br0 vid {{ r.vlan }} self
+ip link add link br0 name br0.{{ r.vlan }} type vlan id {{ r.vlan }}
+ip link set br0.{{ r.vlan }} up
+ip addr add {{ r.gateway }}/{{ r.subnet.split("/")[1] }} dev br0.{{ r.vlan }}
+{% endif %}

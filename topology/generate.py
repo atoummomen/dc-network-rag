@@ -46,6 +46,7 @@ def build(topo: dict[str, Any]) -> dict[str, Any]:
                 "ifaces": ifaces[n],
                 "neighbors": neighbors,
                 "out_map": OUT_MAP[spec["role"]],
+                "host_ports": [i["name"] for i in ifaces[n] if i["peer"] in topo["hosts"]],
             }
         )
     hosts = [
