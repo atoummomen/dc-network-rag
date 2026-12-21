@@ -180,6 +180,11 @@ def _large_ping_fails(s: Scenario, t0: float) -> Symptom:
     return Symptom(observed, "; ".join(line for _, line in results))
 
 
+def _large_ping_passes(s: Scenario) -> Symptom:
+    host, target = PING_PATH[s["node"]]
+    return Symptom(*sidecar(host, "ping_df.py", target, str(PING_FAILS)))
+
+
 # firewall_drop (S04)
 
 INPUT_CHAIN = ("inet", "filter", "input")
@@ -199,9 +204,10 @@ def _delete_head_drop(s: Scenario, before: str) -> None:
         must("db1", "nft", "delete", "rule", *INPUT_CHAIN, "handle", head.split("handle ")[1])
 
 
-def _db_unreachable(s: Scenario, t0: float) -> Symptom:
+def _db_connects(expected: bool) -> Symptom:
     proc = docker("api1", "nc", "-zv", "-w", "3", DB1, "5432")
-    return Symptom(proc.returncode != 0, f"api1 nc {(proc.stdout + proc.stderr).strip()}")
+    line = f"api1 nc {(proc.stdout + proc.stderr).strip()}"
+    return Symptom((proc.returncode == 0) is expected, line)
 
 
 # nat_missing (S05)
@@ -249,6 +255,7 @@ FAULTS: dict[str, Fault] = {
         restore=_restore_mtu,
         symptom=_large_ping_fails,
         evidence=lambda s: ("readback", f"mtu {MTU}"),
+        healthy=_large_ping_passes,
     ),
     "firewall_drop": Fault(
         action="drop_tcp_5432",
@@ -256,8 +263,9 @@ FAULTS: dict[str, Fault] = {
         read_back=lambda s: must("db1", "nft", "list", "chain", *INPUT_CHAIN),
         active=lambda text: _head_rule(text) == DROP_RULE,
         restore=_delete_head_drop,
-        symptom=_db_unreachable,
+        symptom=lambda s, t0: _db_connects(False),
         evidence=lambda s: ("readback", DROP_RULE),
+        healthy=lambda s: _db_connects(True),
     ),
     "nat_missing": Fault(
         action="flush_postrouting",
@@ -270,3 +278,30 @@ FAULTS: dict[str, Fault] = {
         healthy=lambda s: _echo_source(NAT_SOURCE),
     ),
 }
+
+LINK = re.compile(r"^\d+: (\w+)@\S+ <([^>]*)> mtu (\d+) ", re.MULTILINE)
+
+
+def lab_problems() -> list[str]:
+    """Everything a fault could have left behind, on every device. Empty means a clean lab."""
+    problems: list[str] = []
+    mtus: set[str] = set()
+    for name, router in _routers().items():
+        fabric = {i["name"] for i in router["ifaces"]}
+        for iface, flags, mtu in LINK.findall(must(name, "ip", "link", "show")):
+            if iface in fabric:
+                mtus.add(mtu)
+                if "UP" not in flags.split(",") or "NO-CARRIER" in flags:
+                    problems.append(f"{name} {iface} is not up")
+        config = must(name, "vtysh", "-c", "show running-config")
+        for n in router["neighbors"]:
+            if f"neighbor {n['ip']} remote-as {n['asn']}\n" not in config:
+                problems.append(f"{name} has another remote-as for {n['ip']}")
+    if len(mtus) != 1:
+        problems.append(f"fabric interfaces have different MTUs: {sorted(mtus)}")
+    first = _head_rule(must("db1", "nft", "list", "chain", *INPUT_CHAIN))
+    if first != f"tcp dport 5432 ip saddr {API1} accept":
+        problems.append(f"db1 input chain starts with {first!r}")
+    if "masquerade" not in must("edge1", "nft", "list", "ruleset"):
+        problems.append("edge1 has no masquerade rule")
+    return problems

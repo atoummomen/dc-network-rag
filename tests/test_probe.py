@@ -139,6 +139,7 @@ def lab(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[..., FakeLa
         monkeypatch.setattr(subprocess, "run", fake.run)
         monkeypatch.setattr(time, "sleep", fake.sleep)
         monkeypatch.setattr(time, "monotonic", lambda: fake.clock)
+        monkeypatch.setattr(collect, "lab_problems", list)  # tested in test_faults.py
         monkeypatch.setattr(collect, "REQUESTS_LOG", tmp_path / "requests.log")
         return fake
 

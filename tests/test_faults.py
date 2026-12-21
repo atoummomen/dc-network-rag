@@ -45,6 +45,7 @@ class Lab:
         self.symptoms = True  # False: the fault applies but nothing visible breaks
         self.broken_restore = False
         self.docker_missing = False
+        self.db_stopped = False
         self.log: list[str] = []
         self.hook: Callable[[str], None] = lambda cmd: None  # runs after each command
 
@@ -79,12 +80,20 @@ class Lab:
             self.mtu[args[-3]] = args[-1]
         elif "ip -br link show" in cmd:
             return 0, f"eth1@if1 {'UP' if self.link_up else 'DOWN'} \n"
-        elif "ip link show" in cmd and args[-1] in self.mtu:
-            return 0, f"3: {args[-1]}@if1: <UP> mtu {self.mtu[args[-1]]} qdisc noqueue\n"
+        elif "ip link show" in cmd:
+            names = [args[-1]] if args[-1] in self.mtu else ["eth1", "eth2", "eth3", "eth4"]
+            flags = {n: "UP" if self.link_up or n != "eth1" else "BROADCAST" for n in names}
+            return 0, "".join(
+                f"3: {n}@if1: <{flags[n]}> mtu {self.mtu.get(n, '9500')} qdisc noqueue\n"
+                for n in names
+            )
         elif "remote-as" in cmd:
             self.asn[args[-1].split()[1]] = args[-1].split()[-1]
         elif "running-config" in cmd:
-            return 0, "".join(f" neighbor {n} remote-as {a}\n" for n, a in self.asn.items())
+            node = args[2].removeprefix("clab-dc-p0-")
+            peers = {n["ip"]: str(n["asn"]) for n in faults._routers()[node]["neighbors"]}
+            peers |= {ip: asn for ip, asn in self.asn.items() if ip in peers}
+            return 0, "".join(f" neighbor {ip} remote-as {asn}\n" for ip, asn in peers.items())
         elif "show bgp" in cmd:
             states = {
                 n: {"state": "Idle" if down and a != "65000" else "Established"}
@@ -111,7 +120,8 @@ class Lab:
         elif "list ruleset" in cmd:
             return 0, "chain postrouting {\n" + ("masquerade\n" if self.nat else "") + "}\n"
         elif " nc " in cmd:
-            return (1 if down and len(self.rules) > 2 else 0), "nc result"
+            refused = self.db_stopped or (down and len(self.rules) > 2)
+            return (1 if refused else 0), "nc result"
         return 0, ""
 
 
@@ -273,6 +283,50 @@ def test_mtu_restore_tries_every_interface(lab: Lab) -> None:
     with pytest.raises(RestoreError, match="eth1"):
         run.execute(scenario("S03"))
     assert lab.mtu["eth2"] == "9500"
+
+
+LEFTOVERS: dict[str, Callable[[Lab], None]] = {
+    "mtu on both": lambda lab: lab.mtu.update(eth1="1400", eth2="1400"),
+    "mtu on one": lambda lab: lab.mtu.update(eth1="1400"),
+    "drop rule": lambda lab: lab.rules.insert(0, (9, "tcp dport 5432 drop")),
+    "no nat": lambda lab: setattr(lab, "nat", False),
+    "wrong asn": lambda lab: lab.asn.update({"10.0.2.4": "65009"}),
+    "link down": lambda lab: setattr(lab, "link_up", False),
+}
+
+
+@pytest.mark.parametrize("left", LEFTOVERS)
+@pytest.mark.parametrize("sid", ["H01", "S02", "S03", "S04"])
+def test_a_leftover_fault_stops_every_run(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch, left: str, sid: str
+) -> None:
+    monkeypatch.setattr(collect, "established_ends", lambda: 32)
+    LEFTOVERS[left](lab)
+    dirty = lab.state()
+    with pytest.raises(RuntimeError, match="lab is not clean"):
+        run.execute(scenario(sid))
+    assert lab.state() == dirty  # nothing was injected or "restored"
+    assert not collect.TRUTH.exists()
+
+
+def test_a_fault_that_appears_during_a_healthy_run_is_seen(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(collect, "established_ends", lambda: 32)
+
+    def break_nat(cmd: str) -> None:
+        lab.nat = lab.clock < collect.HOLD_S
+
+    lab.hook = break_nat
+    manifest = run.execute(scenario("H01"))
+    assert manifest["status"] == "invalid_fault" and "masquerade" in str(manifest)
+
+
+def test_firewall_run_needs_a_database_that_answers_first(lab: Lab) -> None:
+    lab.db_stopped = True
+    manifest = run.execute(scenario("S04"))
+    assert manifest["status"] == "invalid_fault"
+    assert "not healthy before the fault" in manifest["invalid_reasons"][0]
 
 
 def test_already_active_fault_is_not_injected(lab: Lab, tmp_path: Path) -> None:

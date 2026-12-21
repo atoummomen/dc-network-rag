@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from sim import probe
-from sim.faults import BFD_RANGE_MS, LAB, bfd_in_range, docker
+from sim.faults import BFD_RANGE_MS, LAB, bfd_in_range, docker, lab_problems
 from sim.inject import RestoreError, inject_fault, interruptible, utc_now
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -193,6 +193,11 @@ def run(scenario: dict[str, Any], run_id: str, run_dir: Path) -> dict[str, Any]:
 
 def _collect(scenario: dict[str, Any], run_dir: Path, manifest: dict[str, Any]) -> None:
     """The steps of run(). Fills in the manifest."""
+    problems = lab_problems()
+    if not wait_converged()[0]:
+        problems.append("not every BGP and BFD session is up")
+    if problems:
+        raise RuntimeError("the lab is not clean, restore it first: " + "; ".join(problems))
     artifacts = manifest["artifacts"]
     artifacts.update(snapshot(run_dir, "pre"))
 
@@ -208,9 +213,11 @@ def _collect(scenario: dict[str, Any], run_dir: Path, manifest: dict[str, Any]) 
         with inject_fault(scenario, run_dir) as record:
             time.sleep(HOLD_S)
             if scenario["fault_type"] == "none":
-                ends = established_ends()
-                record["symptom_observed"] = ends == 2 * ESTABLISHED_ENDS
-                record["symptom"] = f"healthy: {ends} of {2 * ESTABLISHED_ENDS} session ends up"
+                ends, seen = established_ends(), lab_problems()
+                record["symptom_observed"] = ends == 2 * ESTABLISHED_ENDS and not seen
+                record["symptom"] = "; ".join(
+                    [f"healthy: {ends} of {2 * ESTABLISHED_ENDS} session ends up", *seen]
+                )
             artifacts.update(snapshot(run_dir, "during"))
         for path in [*run_dir.glob("injection.json"), *sorted(run_dir.glob("readback_*"))]:
             artifacts[path.name] = _rel(path)
@@ -239,6 +246,7 @@ def _collect(scenario: dict[str, Any], run_dir: Path, manifest: dict[str, Any]) 
         artifacts[f"frr_{r}.log"] = _rel(run_dir / f"frr_{r}.log")
 
     reasons = invalid_reasons(record, scenario["scenario_id"], converged)
+    reasons += [f"not clean after the run: {p}" for p in lab_problems()]
     manifest.update(
         status="invalid_fault" if reasons else "ok",
         invalid_reasons=reasons,
