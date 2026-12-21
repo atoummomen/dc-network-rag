@@ -1,0 +1,29 @@
+{
+  "latency_s": 0.84,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"link_failure\",\n  \"node\": \"leaf2\",\n  \"interface\": \"eth2\",\n  \"citations\": [\n    {\n      \"chunk_id\": \"during_interfaces_leaf2.txt#0\",\n      \"quote\": \"389: eth2@if390: <BROADCAST,MULTICAST> mtu 9500 qdisc noqueue state DOWN mode\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "EqQBCqEBAVjVB3t6EWJVg6S8I9PZqjIQrTWz9r5gvVOjqQcxXare5jkuKnhejeO1YckYS+LFsxZrQur4f0Ao3w0ERIeaxsYUV2sQkr/2f+/7quGTZISaQUHSp6chFDgoEVgecgRp/G9eTFANYxSE3F61wZhG/tYFfMOTJ9igPfVQYT5rC+OoR1g3aT4eyszhCYbsfeI64snZJ+ax5PxcQI6THXH2dNk="
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797891535,
+    "id": "zqUpa_b9HZC5kdUPtvvOmQI",
+    "model": "gemini-3.5-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 117,
+      "prompt_tokens": 5241,
+      "total_tokens": 5358
+    }
+  }
+}
