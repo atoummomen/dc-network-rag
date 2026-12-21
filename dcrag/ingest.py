@@ -18,20 +18,21 @@ Spans = list[tuple[int, int]]  # character offsets of each token
 
 DEVICE = r"(?P<device>spine[12]|leaf[123]|edge1|web1|api1|db1|inet1)"
 ALLOWED = re.compile(
-    rf"(?P<phase>pre|during|post)_(?P<kind>bgp|bfd|config|interfaces|nft|ping)_{DEVICE}(_api1)?\.(json|txt)"
+    rf"(?P<phase>pre|during|post)_(?P<kind>bgp|bfd|clock|config|interfaces|nft|ping)_{DEVICE}(_api1)?\.(json|txt)"
     rf"|(?P<log>frr)_(?P<router>spine[12]|leaf[123]|edge1)\.log"
     r"|(?P<requests>inet1)_requests\.log"
 )
 COMMANDS = {
     "bgp": "show bgp ipv4 unicast summary json",
     "bfd": "show bfd peers json",
+    "clock": "date -u",
     "config": "show running-config",
     "interfaces": "ip link show",
     "nft": "nft list ruleset",
     "ping": "ping 10.10.20.11",
 }
 LEAK = re.compile(
-    r"\bS0\d+R?\b|\d{8}T\d{6}Z|link_failure|bgp_remote_as_mismatch|mtu_mismatch"
+    r"\b[STH]0\d+R?\b|\d{8}T\d{6}Z|link_failure|bgp_remote_as_mismatch|mtu_mismatch"
     r"|firewall_drop|nat_missing|insufficient_evidence"
 )
 TIME = re.compile(r"(\d{4})[-/](\d\d)[-/](\d\d)[T ](\d\d:\d\d:\d\d)")
@@ -72,11 +73,14 @@ def log_time(text: str) -> str | None:
     return f"{m[1]}-{m[2]}-{m[3]}T{m[4]}Z" if m else None
 
 
-def chunk_run(run_dir: Path, spans: Callable[[str], Spans]) -> Iterator[dict[str, Any]]:
-    incident = incident_id(run_dir.name)
+def chunk_run(
+    run_dir: Path, spans: Callable[[str], Spans], incident: str | None = None
+) -> Iterator[dict[str, Any]]:
+    """Chunks of one run directory. A corpus directory is already named by its incident ID."""
+    incident = incident or incident_id(run_dir.name)
     for path in sorted(run_dir.iterdir()):
         described = describe(path.name)
-        if described is None:
+        if described is None or "_clock_" in path.name:  # a clock only dates the other snapshots
             continue
         device, header = described
         for part, text in enumerate(split(header, path.read_text(), spans)):
