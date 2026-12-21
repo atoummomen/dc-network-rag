@@ -73,13 +73,23 @@ def load_scenario(path: Path) -> dict[str, Any]:
     return data
 
 
-def _exec(node: str, *cmd: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["docker", "exec", f"clab-{LAB}-{node}", *cmd],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def docker(
+    node: str,
+    *cmd: str,
+    env: dict[str, str] | None = None,
+    detach: bool = False,
+    stdin: str | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run a command in a lab node with docker exec. Never uses sudo."""
+    args = ["docker", "exec"]
+    if detach:
+        args.append("-d")
+    if stdin is not None:
+        args.append("-i")
+    for key, value in (env or {}).items():
+        args += ["-e", f"{key}={value}"]
+    args += [f"clab-{LAB}-{node}", *cmd]
+    return subprocess.run(args, capture_output=True, text=True, check=False, input=stdin)
 
 
 @contextlib.contextmanager
@@ -88,7 +98,7 @@ def link_down(scenario: dict[str, Any], run_dir: Path) -> Iterator[str]:
     node, iface = scenario["node"], scenario["interface"]
     record: dict[str, Any] = {"node": node, "interface": iface, "action": "down"}
     try:
-        down = _exec(node, "ip", "link", "set", iface, "down")
+        down = docker(node, "ip", "link", "set", iface, "down")
         if down.returncode != 0:
             raise RuntimeError(f"link down failed on {node} {iface}: {down.stderr.strip()}")
         record["injected_at"] = utc_now()
@@ -96,7 +106,7 @@ def link_down(scenario: dict[str, Any], run_dir: Path) -> Iterator[str]:
         (run_dir / "injection.json").write_text(json.dumps(record, indent=2) + "\n")
         yield record["injected_at"]
     finally:
-        up = _exec(node, "ip", "link", "set", iface, "up")
+        up = docker(node, "ip", "link", "set", iface, "up")
         if up.returncode != 0:
             raise RuntimeError(f"RESTORE FAILED: {node} {iface} may still be down: {up.stderr}")
         record["restored_at"] = utc_now()

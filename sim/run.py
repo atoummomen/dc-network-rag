@@ -33,6 +33,13 @@ def main(argv: list[str]) -> int:
     run_id = f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{scenario['scenario_id']}"
     run_dir = collect.ROOT / "data" / "runs" / run_id
     manifest = collect.run(scenario, run_id, run_dir)
+    if manifest["status"] != "ok":
+        print(
+            f"run {run_id}: INVALID ({manifest['status']}): no probe flow crossed the uplink under test",
+            file=sys.stderr,
+        )
+        print(f"manifest {run_dir / 'manifest.json'}", file=sys.stderr)
+        return 1
     path = ground_truth.write(
         ground_truth.build(scenario, manifest), collect.ROOT / "data" / "ground_truth"
     )
