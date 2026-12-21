@@ -8,3 +8,5 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+# containerlab runtime state (ssh keys, inventory); generated at deploy time
+topology/generated/clab-*/
