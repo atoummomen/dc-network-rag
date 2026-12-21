@@ -66,7 +66,7 @@ done
 # Re-check every 5 s until all pass or 120 s pass. VERIFY_* overrides exist for tests only.
 interval=${VERIFY_INTERVAL:-5}
 deadline=${VERIFY_DEADLINE:-120}
-start=$SECONDS
+start=$(date +%s%N)  # nanoseconds: $SECONDS is whole seconds and can end the wait early
 while :; do
   out=$(checks)
   fails=$(grep -c '^FAIL' <<<"$out")
@@ -75,7 +75,7 @@ while :; do
     echo "VERIFY OK"
     exit 0
   fi
-  if (( SECONDS - start >= deadline )); then
+  if (( $(date +%s%N) - start >= deadline * 1000000000 )); then
     grep '^FAIL' <<<"$out"
     echo "VERIFY FAILED: $fails check(s) after ${deadline}s"
     exit 1
