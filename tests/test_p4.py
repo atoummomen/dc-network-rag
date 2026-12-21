@@ -1,0 +1,337 @@
+"""Change events, rules, grounded answers, the LLM client and scoring. Fake clients only."""
+
+import json
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from dcrag import diagnose, env, llm
+from dcrag.ask import show
+from dcrag.config import CORPUS, RETRIES
+from dcrag.diagnose import ABSTAIN, Answer, Diagnosis, request, validate
+from dcrag.events import Event, change_events, group, interface_to
+from dcrag.ingest import LEAK
+from dcrag.rules import diagnose_by_rules
+from evaluation import freeze
+from evaluation.diagnose import answer_all, ranking, score
+
+IP_LINK = """2: eth0@if9: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP
+3: eth1@if10: <{flags}> mtu {mtu} qdisc noqueue state X
+"""
+UP = "BROADCAST,MULTICAST,UP,LOWER_UP"
+NFT = "chain input {\n\ttcp dport 5432 ip saddr 10.10.20.11 accept\n\ttcp dport 5432 drop\n}\n"
+
+
+def write(root: Path, files: dict[str, str]) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (root / name).write_text(text)
+    return root
+
+
+@pytest.fixture
+def incident(tmp_path: Path) -> Path:
+    """leaf3 fails with a wrong remote AS; spine2 sees the session close."""
+
+    def bgp(peer: str, state: str) -> str:
+        return json.dumps({"peers": {peer: {"state": state}}})
+
+    return write(
+        tmp_path / "inc",
+        {
+            "during_clock_leaf3.txt": "2026-12-21T10:00:10Z\n",
+            "during_clock_spine2.txt": "2026-12-21T10:00:11Z\n",
+            "during_clock_inet1.txt": "2026-12-21T10:00:12Z\n",
+            "pre_config_leaf3.txt": " neighbor 10.0.2.4 remote-as 65000\n neighbor 10.0.2.4 bfd\n",
+            "during_config_leaf3.txt": " neighbor 10.0.2.4 remote-as 65009\n neighbor 10.0.2.4 bfd\n",
+            "pre_bgp_leaf3.json": bgp("10.0.2.4", "Established"),
+            "during_bgp_leaf3.json": bgp("10.0.2.4", "Idle"),
+            "pre_bgp_spine2.json": bgp("10.0.2.5", "Established"),
+            "during_bgp_spine2.json": bgp("10.0.2.5", "Idle"),
+            "frr_leaf3.log": "2026/12/21 10:00:02 BGP: [A-B] %ADJCHANGE: neighbor 10.0.2.4 Down\n"
+            "2026/12/21 10:00:20 BGP: [A-B] %ADJCHANGE: neighbor 10.0.2.4 Up\n",
+            "inet1_requests.log": "2026-12-21T10:00:01Z [] HTTP 200\n2026-12-21T10:00:05Z  HTTP 000\n"
+            "2026-12-21T10:00:30Z [] HTTP 200\n",
+        },
+    )
+
+
+def test_events_carry_time_device_and_change(incident: Path) -> None:
+    events = change_events(incident)
+    assert [(e.time[-3:-1], e.device, e.kind, e.after) for e in events] == [
+        ("02", "leaf3", "log", ""),  # the log line after the during snapshot is left out
+        ("05", "inet1", "http", "000"),
+        ("10", "leaf3", "bgp", "Idle"),
+        ("10", "leaf3", "config", "absent"),
+        ("10", "leaf3", "config", "present"),
+        ("11", "spine2", "bgp", "Idle"),
+    ]
+
+
+def test_events_group_by_adjacent_devices(incident: Path) -> None:
+    parts = [sorted({e.device for e in g}) for g in group(change_events(incident))]
+    assert parts == [["leaf3", "spine2"], ["inet1"]]
+
+
+def test_unchanged_snapshots_give_no_events(tmp_path: Path) -> None:
+    same = IP_LINK.format(flags=UP, mtu=9500)
+    root = write(
+        tmp_path,
+        {
+            "during_clock_leaf1.txt": "2026-12-21T10:00:10Z",
+            "pre_interfaces_leaf1.txt": same,
+            "during_interfaces_leaf1.txt": same,
+        },
+    )
+    assert change_events(root) == []
+    assert diagnose_by_rules([]) == ABSTAIN
+
+
+@pytest.mark.parametrize(
+    ("kind", "before", "during", "wanted"),
+    [
+        (
+            "interfaces",
+            IP_LINK.format(flags=UP, mtu=9500),
+            IP_LINK.format(flags="BROADCAST,MULTICAST", mtu=9500),
+            ("link_failure", "eth1"),
+        ),
+        (  # a lost carrier alone is an effect: the far end is unknown
+            "interfaces",
+            IP_LINK.format(flags=UP, mtu=9500),
+            IP_LINK.format(flags="NO-CARRIER,BROADCAST,MULTICAST,UP", mtu=9500),
+            (None, None),
+        ),
+        (
+            "interfaces",
+            IP_LINK.format(flags=UP, mtu=9500),
+            IP_LINK.format(flags=UP, mtu=1400),
+            ("mtu_mismatch", "eth1"),
+        ),
+        (
+            "config",
+            "neighbor 10.0.2.4 remote-as 65000\n",
+            "neighbor 10.0.2.4 remote-as 65009\n",
+            ("bgp_remote_as_mismatch", "eth2"),
+        ),
+        ("nft", NFT, NFT.replace("{\n", "{\n\ttcp dport 5432 drop\n", 1), ("firewall_drop", None)),
+        ("nft", 'oifname "eth3" masquerade\n', "", ("nat_missing", None)),
+    ],
+)
+def test_rules(
+    tmp_path: Path, kind: str, before: str, during: str, wanted: tuple[str | None, str | None]
+) -> None:
+    root = write(
+        tmp_path,
+        {
+            "during_clock_leaf3.txt": "2026-12-21T10:00:10Z",
+            f"pre_{kind}_leaf3.txt": before,
+            f"during_{kind}_leaf3.txt": during,
+        },
+    )
+    found = diagnose_by_rules(change_events(root))
+    assert (found.fault_type, found.interface) == wanted
+    assert found.node == ("leaf3" if wanted[0] else None)
+
+
+def test_interface_to_uses_the_topology() -> None:
+    assert interface_to("leaf3", "10.0.2.4") == "eth2"
+    assert interface_to("leaf3", "10.9.9.9") is None
+
+
+# Grounded answers
+
+CHUNKS = [{"chunk_id": "during_nft_db1.txt#0", "text": "tcp dport 5432 drop\nother"}]
+
+
+def reply(**changes: Any) -> str:
+    base = {
+        "decision": "diagnose",
+        "fault_type": "firewall_drop",
+        "node": "db1",
+        "interface": None,
+        "citations": [{"chunk_id": "during_nft_db1.txt#0", "quote": "dport 5432 drop"}],
+    }
+    return json.dumps(base | changes)
+
+
+def cite(chunk_id: str, quote: str) -> list[dict[str, str]]:
+    return [{"chunk_id": chunk_id, "quote": quote}]
+
+
+def test_a_grounded_reply_is_kept() -> None:
+    answer = validate(reply(), CHUNKS)
+    assert answer.problem is None and answer.final.node == "db1"
+
+
+@pytest.mark.parametrize(
+    ("raw", "problem"),
+    [
+        ("not json", "invalid_json"),
+        ("", "invalid_json"),
+        (reply(fault_type="cable_cut"), "invalid_json"),
+        (reply(node=None), "invalid_json"),
+        (reply(citations=[]), "invalid_citation"),
+        (reply(citations=cite("other.txt#0", "dport 5432 drop")), "invalid_citation"),
+        (reply(citations=cite("during_nft_db1.txt#0", "dport 5432  drop")), "invalid_citation"),
+        (reply(citations=cite("during_nft_db1.txt#0", "")), "invalid_json"),
+    ],
+)
+def test_a_reply_that_fails_a_check_becomes_an_abstain(raw: str, problem: str) -> None:
+    answer = validate(raw, CHUNKS)
+    assert answer.final == ABSTAIN and answer.problem == problem
+
+
+def test_an_abstain_needs_no_citation() -> None:
+    answer = validate('{"decision": "abstain", "citations": []}', CHUNKS)
+    assert answer.problem is None and answer.final.decision == "abstain"
+
+
+def test_request_is_deterministic_and_carries_the_evidence() -> None:
+    events = [Event("t", "db1", "during_nft_db1.txt", "nft", "rule", "absent", "present")]
+    body = request("m", "why?", events, CHUNKS)
+    assert body["temperature"] == 0 and body == request("m", "why?", events, CHUNKS)
+    user = body["messages"][1]["content"]
+    assert '<chunk id="during_nft_db1.txt#0">' in user and str(events[0]) in user
+
+
+def test_diagnose_end_to_end_with_a_fake_client(
+    monkeypatch: pytest.MonkeyPatch, incident: Path
+) -> None:
+    class Fake:
+        def complete(self, body: dict[str, Any], incident: str) -> dict[str, Any]:
+            assert "remote-as 65009" in body["messages"][1]["content"]
+            quote = cite("during_config_leaf3.txt#0", "neighbor 10.0.2.4 remote-as 65009")
+            content = reply(fault_type="bgp_remote_as_mismatch", node="leaf3", citations=quote)
+            return {"content": content, "latency_s": 1.5}
+
+    monkeypatch.setattr(diagnose, "CORPUS", incident.parent)
+    monkeypatch.setattr(
+        diagnose, "token_spans", lambda text: [(i, i + 1) for i in range(len(text))]
+    )
+    diagnose.incident_chunks.cache_clear()
+    answer = diagnose.diagnose(Fake(), "m", "inc")
+    assert answer.problem is None and answer.latency_s == 1.5
+    assert "cause: bgp_remote_as_mismatch on leaf3" in show(answer)
+
+
+# LLM client
+
+SECRET = "sk-very-secret-value-0123456789abcdefghij"
+
+
+@pytest.fixture
+def gemini(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Callable[[list[httpx.Response]], tuple[llm.Gemini, list[float]]]:
+    def make(replies: list[httpx.Response]) -> tuple[llm.Gemini, list[float]]:
+        settings = {"LLM_BASE_URL": "https://example.test/v1", "LLM_API_KEY": SECRET}
+        waits: list[float] = []
+        monkeypatch.setattr(llm, "read_env", lambda: settings)
+        monkeypatch.setattr(llm, "RESPONSES", tmp_path / "responses")
+        monkeypatch.setattr(time, "sleep", waits.append)
+        client = llm.Gemini()
+        client._http = httpx.Client(
+            base_url="https://example.test/v1/",
+            transport=httpx.MockTransport(lambda request: replies.pop(0)),
+        )
+        return client, waits
+
+    return make
+
+
+def ok(text: str) -> httpx.Response:
+    return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+
+
+def test_429_backs_off_then_succeeds_and_is_cached(gemini: Any) -> None:
+    client, waits = gemini([httpx.Response(429), httpx.Response(429), ok("hi")])
+    body = {"model": "m", "messages": []}
+    assert client.complete(body, "inc")["content"] == "hi"
+    assert waits == [2, 4]
+    assert client.complete(body, "inc")["content"] == "hi"  # no reply left: this is the cache
+
+
+def test_429_gives_up_after_the_last_retry_and_caches_nothing(gemini: Any, tmp_path: Path) -> None:
+    client, waits = gemini([httpx.Response(429)] * RETRIES)
+    with pytest.raises(llm.QuotaError):
+        client.complete({"model": "m"}, "inc")
+    assert waits == [2, 4, 8, 16, 32]
+    assert not (tmp_path / "responses").exists()
+
+
+def test_errors_never_show_the_key(gemini: Any) -> None:
+    client, waits = gemini([httpx.Response(400, text=f"bad key {SECRET} at https://example.test")])
+    with pytest.raises(llm.LLMError) as err:
+        client.complete({"model": "m"}, "inc")
+    assert SECRET not in str(err.value) and "example.test" not in str(err.value)
+    assert waits == []
+
+
+def test_env_file_is_parsed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text('# note=1\nA=x=y\nB="quoted"\n\nC=\n')
+    monkeypatch.setattr(env, "ROOT", tmp_path)
+    assert env.read_env() == {"A": "x=y", "B": "quoted", "C": ""}
+
+
+# Freeze and scoring
+
+
+@pytest.mark.parametrize(
+    "text", ["see T02", "H01", "S05", "nat_missing", "20261221T100000Z", "hunter2"]
+)
+def test_freeze_finds_leaks_and_never_repeats_a_secret(text: str) -> None:
+    found = freeze.problem("pre_config_leaf1.txt", f"line {text}", ["hunter2"])
+    assert found and "hunter2" not in found
+
+
+def test_committed_corpus_is_clean() -> None:
+    if not CORPUS.exists():
+        pytest.skip("not frozen yet")
+    for path in CORPUS.rglob("*.*"):
+        assert not LEAK.search(f"{path.name}\n{path.read_text()}"), path
+
+
+def test_score_counts() -> None:
+    def found(fault: str, node: str) -> Diagnosis:
+        return Diagnosis.model_validate(
+            {"decision": "diagnose", "fault_type": fault, "node": node, "citations": []}
+        )
+
+    def label(fault: str, node: str | None, expected: str) -> dict[str, Any]:
+        return {"fault_type": fault, "node": node, "expected_answer": expected}
+
+    labels = {
+        "a": label("link_failure", "leaf1", "diagnose"),
+        "b": label("mtu_mismatch", "leaf1", "diagnose"),
+        "c": label("none", None, "abstain"),
+        "d": label("none", None, "abstain"),
+        "e": label("insufficient_evidence", None, "abstain"),
+    }
+    answers = {
+        "a": Answer(found("link_failure", "leaf1"), latency_s=1),
+        "b": Answer(found("mtu_mismatch", "leaf2"), latency_s=2),
+        "c": Answer(ABSTAIN, latency_s=3),
+        "d": Answer(found("nat_missing", "edge1"), latency_s=4),
+        "e": Answer(ABSTAIN, problem="invalid_json", latency_s=5),
+    }
+    r = score(answers, labels)
+    assert (r.fault_type, r.node, r.faults) == (2, 1, 2)
+    assert (r.abstained, r.abstains, r.false_healthy, r.healthy) == (2, 3, 1, 2)
+    assert (r.right, r.total, r.invalid_json, r.latency_s) == (3, 5, 1, 3)
+    assert ranking(r) == (-0.8, -1.0, -0.6, 3)
+
+
+def test_quota_stops_the_eval_and_reports_progress(capsys: pytest.CaptureFixture[str]) -> None:
+    def ask(incident: str) -> Answer:
+        if incident == "b":
+            raise llm.QuotaError("HTTP 429")
+        return Answer(ABSTAIN)
+
+    with pytest.raises(SystemExit):
+        answer_all("m", ["a", "b", "c"], ask)
+    assert "stopped after 1 of 3 incidents" in capsys.readouterr().out
