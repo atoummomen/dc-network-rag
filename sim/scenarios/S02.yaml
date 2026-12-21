@@ -1,0 +1,9 @@
+# Scenario schema: docs/PLAN.md, "P1b: fault catalog and ground-truth schema".
+# leaf3 expects ASN 65009 from spine2 (10.0.2.4, on eth2); the real ASN is 65000.
+scenario_id: S02
+fault_type: bgp_remote_as_mismatch
+node: leaf3
+interface: eth2
+action: remote_as_65009
+derived: false
+expected_answer: diagnose

@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from sim.inject import docker
+from sim.faults import docker
 
 SRC, DST = "web1", "10.10.20.11"  # api1
 RX_NODE, RX_PORT = "api1", 9999

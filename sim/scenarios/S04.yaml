@@ -1,0 +1,9 @@
+# Scenario schema: docs/PLAN.md, "P1b: fault catalog and ground-truth schema".
+# A drop for tcp/5432 at the head of db1's nft input chain, before the accept for api1.
+scenario_id: S04
+fault_type: firewall_drop
+node: db1
+interface: null
+action: drop_tcp_5432
+derived: false
+expected_answer: diagnose

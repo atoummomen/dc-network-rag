@@ -1,0 +1,234 @@
+"""Fault registry keyed by fault_type: apply, read_back, restore, plus the symptom to observe.
+
+read_back returns the device's own output. A fault is applied when `active` accepts that output,
+and restored when the output is identical to the one read before the fault.
+Addresses, ASNs and interface names come from docs/PLAN.md.
+"""
+
+import json
+import re
+import subprocess
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+LAB = "dc-p0"
+SPINE1_ON_LEAF1 = "10.0.1.0"
+SPINE2_ON_LEAF3, SPINE_ASN, LEAF3_ASN, WRONG_ASN = "10.0.2.4", 65000, 65103, 65009
+API1, DB1, INET1_LOOPBACK = "10.10.20.11", "10.10.30.11", "203.0.113.10"
+MTU, PING_FAILS, PING_PASSES = 1400, 1372, 1000
+DROP_RULE = "tcp dport 5432 drop"
+BFD_RANGE_MS = (600, 1500)  # S01R: detection of a remote link failure
+BFD_WAIT_S = 6.0
+
+PING_DF = Path(__file__).with_name("ping_df.py")
+TOPOLOGY = Path(__file__).resolve().parents[1] / "topology" / "topology.yaml"
+
+Scenario = dict[str, Any]
+
+
+def docker(
+    node: str,
+    *cmd: str,
+    env: dict[str, str] | None = None,
+    detach: bool = False,
+    stdin: str | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run a command in a lab node with docker exec. Never uses sudo."""
+    args = ["docker", "exec"]
+    if detach:
+        args.append("-d")
+    if stdin is not None:
+        args.append("-i")
+    for key, value in (env or {}).items():
+        args += ["-e", f"{key}={value}"]
+    args += [f"clab-{LAB}-{node}", *cmd]
+    return subprocess.run(args, capture_output=True, text=True, check=False, input=stdin)
+
+
+def must(node: str, *cmd: str) -> str:
+    """Like docker(), but a failed command raises."""
+    proc = docker(node, *cmd)
+    if proc.returncode != 0:
+        raise RuntimeError(f"{node}: {' '.join(cmd)}: {(proc.stderr or proc.stdout).strip()}")
+    return proc.stdout
+
+
+@dataclass(frozen=True)
+class Symptom:
+    observed: bool
+    line: str
+    bfd_down_ms: int | None = None
+
+
+@dataclass(frozen=True)
+class Fault:
+    action: str
+    apply: Callable[[Scenario], object]  # its result is not trusted: read_back decides
+    read_back: Callable[[Scenario], str]
+    active: Callable[[str], bool]
+    restore: Callable[[Scenario, str], object]  # gets the read-back from before the fault
+    symptom: Callable[[Scenario, float], Symptom]  # gets the monotonic time of injection
+    evidence: Callable[[Scenario], tuple[str, str]]  # ground truth: (source, marker)
+
+
+# link_failure (S01, S01R)
+
+
+def _bfd_down(s: Scenario, t0: float) -> Symptom:
+    """Time from injection until leaf1 reports BFD down for spine1, to one poll (about 60 ms)."""
+    while time.monotonic() - t0 < BFD_WAIT_S:
+        peers = json.loads(must("leaf1", "vtysh", "-c", "show bfd peers json"))
+        if any(p.get("peer") == SPINE1_ON_LEAF1 and p.get("status") == "down" for p in peers):
+            ms = round((time.monotonic() - t0) * 1000)
+            return Symptom(True, f"leaf1 BFD {SPINE1_ON_LEAF1} down after {ms} ms", ms)
+        time.sleep(0.02)
+    return Symptom(False, f"leaf1 BFD {SPINE1_ON_LEAF1} not down within {BFD_WAIT_S:.0f} s")
+
+
+def bfd_in_range(ms: int | None) -> bool:
+    return ms is not None and BFD_RANGE_MS[0] <= ms <= BFD_RANGE_MS[1]
+
+
+# bgp_remote_as_mismatch (S02)
+
+
+def _set_remote_as(asn: int) -> str:
+    return must(
+        "leaf3",
+        *("vtysh", "-c", "configure terminal", "-c", f"router bgp {LEAF3_ASN}"),
+        *("-c", f"neighbor {SPINE2_ON_LEAF3} remote-as {asn}"),
+    )
+
+
+def _bgp_not_established(s: Scenario, t0: float) -> Symptom:
+    time.sleep(3)  # long enough to show the session does not come back
+    out = json.loads(must("leaf3", "vtysh", "-c", "show bgp ipv4 unicast summary json"))
+    state = out["peers"][SPINE2_ON_LEAF3]["state"]
+    return Symptom(state != "Established", f"leaf3 BGP {SPINE2_ON_LEAF3} state {state}")
+
+
+# mtu_mismatch (S03)
+
+
+def _mtus(text: str) -> dict[str, str]:
+    return dict(re.findall(r"^\d+: (\w+)@.* mtu (\d+) ", text, re.MULTILINE))
+
+
+def _restore_mtu(s: Scenario, before: str) -> None:
+    for iface, mtu in _mtus(before).items():
+        must(s["node"], "ip", "link", "set", iface, "mtu", mtu)
+    must("web1", "ip", "route", "flush", "cache")  # drop the path MTU web1 learned
+
+
+def _ping_df(size: int) -> tuple[bool, str]:
+    """ping -M do from web1's network namespace. busybox has no -M, so a pinned python image runs it."""
+    image = yaml.safe_load(TOPOLOGY.read_text())["images"]["python"]
+    proc = subprocess.run(
+        ["docker", "run", "--rm", "-i", "--network", f"container:clab-{LAB}-web1", image]
+        + ["python", "-", API1, str(size)],
+        capture_output=True,
+        text=True,
+        check=False,
+        input=PING_DF.read_text(),
+    )
+    if not proc.stdout.startswith("ping "):  # the probe itself broke: not a symptom
+        raise RuntimeError(f"ping_df did not run: {proc.stderr.strip()}")
+    return proc.returncode == 0, proc.stdout.strip()
+
+
+def _large_ping_fails(s: Scenario, t0: float) -> Symptom:
+    large_ok, large = _ping_df(PING_FAILS)
+    small_ok, small = _ping_df(PING_PASSES)
+    return Symptom(not large_ok and small_ok, f"{large}; {small}")
+
+
+# firewall_drop (S04)
+
+INPUT_CHAIN = ("inet", "filter", "input")
+
+
+def _head_rule(text: str) -> str:
+    """First rule of a listed chain: the line after the policy line."""
+    lines = [ln.strip() for ln in text.splitlines()]
+    policy = next((i for i, ln in enumerate(lines) if ln.startswith("type filter hook")), None)
+    return "" if policy is None else lines[policy + 1]
+
+
+def _delete_head_drop(s: Scenario, before: str) -> None:
+    # The baseline chain ends with the same drop text, so only a drop at the head is ours.
+    head = _head_rule(must("db1", "nft", "-a", "list", "chain", *INPUT_CHAIN))
+    if head.startswith(DROP_RULE):
+        must("db1", "nft", "delete", "rule", *INPUT_CHAIN, "handle", head.split("handle ")[1])
+
+
+def _db_unreachable(s: Scenario, t0: float) -> Symptom:
+    proc = docker("api1", "nc", "-zv", "-w", "3", DB1, "5432")
+    return Symptom(proc.returncode != 0, f"api1 nc {(proc.stdout + proc.stderr).strip()}")
+
+
+# nat_missing (S05)
+
+
+def _inet1_unreachable(s: Scenario, t0: float) -> Symptom:
+    proc = docker("api1", "ping", "-c", "3", "-W", "2", INET1_LOOPBACK)
+    stats = next((ln for ln in proc.stdout.splitlines() if "transmitted" in ln), proc.stderr)
+    return Symptom(proc.returncode != 0, f"api1 ping {INET1_LOOPBACK}: {stats.strip()}")
+
+
+FAULTS: dict[str, Fault] = {
+    "link_failure": Fault(
+        action="down",
+        apply=lambda s: docker(s["node"], "ip", "link", "set", s["interface"], "down"),
+        read_back=lambda s: must(s["node"], "ip", "-br", "link", "show", s["interface"]),
+        active=lambda text: " DOWN " in text,
+        restore=lambda s, before: must(s["node"], "ip", "link", "set", s["interface"], "up"),
+        symptom=_bfd_down,
+        evidence=lambda s: ("interfaces", f"{s['interface']} DOWN"),
+    ),
+    "bgp_remote_as_mismatch": Fault(
+        action="remote_as_65009",
+        apply=lambda s: _set_remote_as(WRONG_ASN),
+        read_back=lambda s: must("leaf3", "vtysh", "-c", "show running-config"),
+        active=lambda text: f"neighbor {SPINE2_ON_LEAF3} remote-as {WRONG_ASN}" in text,
+        restore=lambda s, before: _set_remote_as(SPINE_ASN),
+        symptom=_bgp_not_established,
+        evidence=lambda s: ("readback", f"neighbor {SPINE2_ON_LEAF3} remote-as {WRONG_ASN}"),
+    ),
+    "mtu_mismatch": Fault(
+        action="mtu_1400",
+        apply=lambda s: [
+            docker(s["node"], "ip", "link", "set", i, "mtu", str(MTU))
+            for i in s["interface"].split(",")
+        ],
+        read_back=lambda s: "".join(
+            must(s["node"], "ip", "link", "show", i) for i in s["interface"].split(",")
+        ),
+        active=lambda text: set(_mtus(text).values()) == {str(MTU)},
+        restore=_restore_mtu,
+        symptom=_large_ping_fails,
+        evidence=lambda s: ("readback", f"mtu {MTU}"),
+    ),
+    "firewall_drop": Fault(
+        action="drop_tcp_5432",
+        apply=lambda s: docker("db1", "nft", "insert", "rule", *INPUT_CHAIN, *DROP_RULE.split()),
+        read_back=lambda s: must("db1", "nft", "list", "chain", *INPUT_CHAIN),
+        active=lambda text: _head_rule(text) == DROP_RULE,
+        restore=_delete_head_drop,
+        symptom=_db_unreachable,
+        evidence=lambda s: ("readback", DROP_RULE),
+    ),
+    "nat_missing": Fault(
+        action="flush_postrouting",
+        apply=lambda s: docker("edge1", "nft", "flush", "chain", "ip", "nat", "postrouting"),
+        read_back=lambda s: must("edge1", "nft", "list", "ruleset"),
+        active=lambda text: "chain postrouting" in text and "masquerade" not in text,
+        restore=lambda s, before: must("edge1", "nft", "-f", "/etc/dc/nat.nft"),
+        symptom=_inet1_unreachable,
+        evidence=lambda s: ("readback", "no masquerade in chain postrouting"),
+    ),
+}

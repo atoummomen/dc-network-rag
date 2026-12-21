@@ -19,8 +19,8 @@ def main() -> int:
     manifest = collect.run(load_scenario(SCENARIO), run_id, collect.RUNS / run_id)
     print(f"manifest: {collect.RUNS / run_id / 'manifest.json'}")
     if manifest["status"] != "ok":
-        print("path_exercised: false (no probe flow crossed eth1 with the link up)")
-        print("RECOVERY FAILED: invalid run, nothing measured")
+        print(f"path_exercised: {manifest['path_exercised']} {manifest.get('invalid_reasons', '')}")
+        print(f"RECOVERY FAILED: {manifest['status']} run, recovery not accepted")
         return 1
     recovery_ms = manifest["recovery"]["recovery_ms"]
     print(f"path_exercised: true; eth1 flows: {manifest['per_path']['eth1']}")

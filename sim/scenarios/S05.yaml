@@ -1,0 +1,9 @@
+# Scenario schema: docs/PLAN.md, "P1b: fault catalog and ground-truth schema".
+# edge1's masquerade rule is gone.
+scenario_id: S05
+fault_type: nat_missing
+node: edge1
+interface: null
+action: flush_postrouting
+derived: false
+expected_answer: diagnose

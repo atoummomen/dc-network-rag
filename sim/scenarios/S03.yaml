@@ -1,0 +1,9 @@
+# Scenario schema: docs/PLAN.md, "P1b: fault catalog and ground-truth schema".
+# MTU 1400 on both leaf1 uplinks. Restore puts back the MTU read before the fault.
+scenario_id: S03
+fault_type: mtu_mismatch
+node: leaf1
+interface: eth1,eth2
+action: mtu_1400
+derived: false
+expected_answer: diagnose

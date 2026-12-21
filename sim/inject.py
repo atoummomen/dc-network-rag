@@ -1,4 +1,4 @@
-"""Bring one interface down for the length of a with-block, then restore it.
+"""Validate a scenario, and hold its fault for the length of a with-block, then restore it.
 
 The restore runs in a finally block, so it happens on normal exit, on an exception,
 and on SIGTERM/SIGINT when the runner converts them to exceptions.
@@ -6,7 +6,7 @@ and on SIGTERM/SIGINT when the runner converts them to exceptions.
 
 import contextlib
 import json
-import subprocess
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,7 +14,8 @@ from typing import Any
 
 import yaml
 
-LAB = "dc-p0"
+from sim.faults import FAULTS
+
 FAULT_TYPES = frozenset(
     {
         "link_failure",
@@ -35,12 +36,14 @@ REQUIRED = (
     "derived",
     "expected_answer",
 )
-# The only fault type and action implemented in P1b-1.
-IMPLEMENTED = {"link_failure": "down"}
 
 
 class ScenarioError(ValueError):
     pass
+
+
+class RestoreError(RuntimeError):
+    """The lab may still carry the fault."""
 
 
 def utc_now() -> str:
@@ -64,50 +67,57 @@ def load_scenario(path: Path) -> dict[str, Any]:
     fault = data["fault_type"]
     if fault not in FAULT_TYPES:
         raise ScenarioError(f"{sid}: fault_type {fault!r} is not in the closed fault set")
-    if fault not in IMPLEMENTED:
-        raise ScenarioError(f"{sid}: fault_type {fault!r} is not implemented in P1b-1")
-    if data["action"] != IMPLEMENTED[fault]:
+    if fault not in FAULTS:
+        raise ScenarioError(f"{sid}: fault_type {fault!r} has no injector")
+    if data["action"] != FAULTS[fault].action:
         raise ScenarioError(f"{sid}: action {data['action']!r} is not valid for {fault}")
     if data["expected_answer"] not in ANSWERS:
         raise ScenarioError(f"{sid}: expected_answer must be 'diagnose' or 'abstain'")
     return data
 
 
-def docker(
-    node: str,
-    *cmd: str,
-    env: dict[str, str] | None = None,
-    detach: bool = False,
-    stdin: str | None = None,
-) -> subprocess.CompletedProcess[str]:
-    """Run a command in a lab node with docker exec. Never uses sudo."""
-    args = ["docker", "exec"]
-    if detach:
-        args.append("-d")
-    if stdin is not None:
-        args.append("-i")
-    for key, value in (env or {}).items():
-        args += ["-e", f"{key}={value}"]
-    args += [f"clab-{LAB}-{node}", *cmd]
-    return subprocess.run(args, capture_output=True, text=True, check=False, input=stdin)
-
-
 @contextlib.contextmanager
-def link_down(scenario: dict[str, Any], run_dir: Path) -> Iterator[str]:
-    """Yield the injection time (UTC ISO 8601) while the interface is down."""
-    node, iface = scenario["node"], scenario["interface"]
-    record: dict[str, Any] = {"node": node, "interface": iface, "action": "down"}
+def inject_fault(scenario: dict[str, Any], run_dir: Path) -> Iterator[dict[str, Any]]:
+    """Apply the fault, observe its symptom, yield the injection record, then restore.
+
+    The restore is checked: the read-back must equal the one taken before the fault.
+    """
+    fault, node = FAULTS[scenario["fault_type"]], scenario["node"]
+    run_dir.mkdir(parents=True, exist_ok=True)
+    before = fault.read_back(scenario)
+    if fault.active(before):
+        raise RuntimeError(f"{scenario['fault_type']} is already active on {node}; not injecting")
+    record: dict[str, Any] = {k: scenario[k] for k in ("node", "interface", "action")}
+
+    def save(name: str, text: str) -> None:
+        (run_dir / name).write_text(text)
+
+    save(f"readback_pre_{node}.txt", before)
     try:
-        down = docker(node, "ip", "link", "set", iface, "down")
-        if down.returncode != 0:
-            raise RuntimeError(f"link down failed on {node} {iface}: {down.stderr.strip()}")
+        t0 = time.monotonic()
         record["injected_at"] = utc_now()
-        run_dir.mkdir(parents=True, exist_ok=True)
-        (run_dir / "injection.json").write_text(json.dumps(record, indent=2) + "\n")
-        yield record["injected_at"]
+        fault.apply(scenario)
+        symptom = fault.symptom(scenario, t0)
+        during = fault.read_back(scenario)
+        save(f"readback_during_{node}.txt", during)
+        record["applied"] = fault.active(during)
+        record["symptom_observed"] = symptom.observed
+        record["symptom"] = symptom.line
+        record["bfd_down_ms"] = symptom.bfd_down_ms
+        save("injection.json", json.dumps(record, indent=2) + "\n")
+        yield record
     finally:
-        up = docker(node, "ip", "link", "set", iface, "up")
-        if up.returncode != 0:
-            raise RuntimeError(f"RESTORE FAILED: {node} {iface} may still be down: {up.stderr}")
+        try:
+            fault.restore(scenario, before)
+            for _ in range(10):  # an interface needs a moment to report UP again
+                after = fault.read_back(scenario)
+                if after == before:
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError(f"read-back differs from before the fault:\n{after}")
+        except RuntimeError as err:
+            raise RestoreError(f"RESTORE FAILED: {node} may still be faulted: {err}") from err
+        save(f"readback_post_{node}.txt", after)
         record["restored_at"] = utc_now()
-        (run_dir / "injection.json").write_text(json.dumps(record, indent=2) + "\n")
+        save("injection.json", json.dumps(record, indent=2) + "\n")
