@@ -17,6 +17,6 @@ table ip filter {
         ct state established,related accept
         iifname "{{ r.default_if.name }}" ip daddr {{ addr.web }} tcp dport 80 accept
         iifname "{{ r.default_if.name }}" ip daddr 10.0.0.0/8 icmp type echo-request accept
-        ip saddr 10.0.0.0/8 oifname "{{ r.default_if.name }}" accept
+        ip saddr 10.0.0.0/8 oifname "{{ r.default_if.name }}" icmp type echo-request accept
     }
 }
