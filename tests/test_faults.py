@@ -226,6 +226,55 @@ def test_a_restore_error_of_any_kind_is_loud(lab: Lab) -> None:
         run.execute(scenario("S03"))
 
 
+def test_an_interrupted_run_leaves_a_manifest_and_no_label(lab: Lab) -> None:
+    def kill(cmd: str) -> None:
+        if "eth2 mtu 1400" in cmd:
+            os.kill(os.getpid(), signal.SIGTERM)
+
+    lab.hook = kill
+    with pytest.raises(SystemExit):
+        run.execute(scenario("S03"))
+    manifest = json.loads(next(collect.RUNS.glob("*/manifest.json")).read_text())
+    assert manifest["status"] == "aborted"
+    assert not collect.TRUTH.exists()
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_probe_flows_are_stopped_however_s01_ends(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch, broken: bool
+) -> None:
+    stopped = []
+
+    def stop() -> tuple[dict[int, int], list[tuple[int, int]]]:
+        stopped.append(1)
+        return {}, []
+
+    monkeypatch.setattr(collect, "stop_probes", stop)
+    monkeypatch.setattr(
+        collect,
+        "start_probes",
+        lambda run_dir, manifest: manifest.update(path_exercised=True) or {},
+    )
+    lab.broken_restore = broken
+    if not broken:
+        lab.hook = lambda cmd: os.kill(os.getpid(), signal.SIGINT) if "eth1 down" in cmd else None
+    with pytest.raises((RestoreError, SystemExit)):
+        run.execute(scenario("S01"))
+    assert stopped == [1]
+
+
+def test_mtu_restore_tries_every_interface(lab: Lab) -> None:
+    answer = lab.answer
+
+    def eth1_refuses(args: list[str], cmd: str) -> tuple[int, str]:
+        return (1, "") if "eth1 mtu 9500" in cmd else answer(args, cmd)
+
+    lab.answer = eth1_refuses  # type: ignore[method-assign]
+    with pytest.raises(RestoreError, match="eth1"):
+        run.execute(scenario("S03"))
+    assert lab.mtu["eth2"] == "9500"
+
+
 def test_already_active_fault_is_not_injected(lab: Lab, tmp_path: Path) -> None:
     lab.nat = False
     with (

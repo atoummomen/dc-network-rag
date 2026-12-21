@@ -161,8 +161,13 @@ def _mtus(text: str) -> dict[str, str]:
 
 
 def _restore_mtu(s: Scenario, before: str) -> None:
-    for iface, mtu in _mtus(before).items():
-        must(s["node"], "ip", "link", "set", iface, "mtu", mtu)
+    failed = [
+        iface
+        for iface, mtu in _mtus(before).items()  # try all of them before giving up
+        if docker(s["node"], "ip", "link", "set", iface, "mtu", mtu).returncode != 0
+    ]
+    if failed:
+        raise RuntimeError(f"MTU not restored on {', '.join(failed)}")
     must(PING_PATH[s["node"]][0], "ip", "route", "flush", "cache")  # the path MTU it learned
 
 

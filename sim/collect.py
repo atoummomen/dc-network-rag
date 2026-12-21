@@ -11,7 +11,7 @@ from typing import Any
 
 from sim import probe
 from sim.faults import BFD_RANGE_MS, LAB, bfd_in_range, docker
-from sim.inject import RestoreError, inject_fault, utc_now
+from sim.inject import RestoreError, inject_fault, interruptible, utc_now
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "data" / "runs"
@@ -164,28 +164,47 @@ def stop_probes() -> tuple[dict[int, int], list[tuple[int, int]]]:
 
 
 def run(scenario: dict[str, Any], run_id: str, run_dir: Path) -> dict[str, Any]:
-    """Run the fault and return the manifest: status "ok", "invalid_fault" or "invalid_path"."""
+    """Run the fault and return the manifest: status "ok", "invalid_fault" or "invalid_path".
+
+    A run that ends with an exception also leaves a manifest: "aborted", or "invalid_fault"
+    when the restore failed.
+    """
     run_dir.mkdir(parents=True, exist_ok=True)
-    started_at = utc_now()
-    artifacts = snapshot(run_dir, "pre")
     manifest: dict[str, Any] = {
         "run_id": run_id,
         "scenario_id": scenario["scenario_id"],
         "fault_type": scenario["fault_type"],
-        "started_at": started_at,
-        "artifacts": artifacts,
+        "started_at": utc_now(),
+        "artifacts": {},
     }
+    with interruptible():
+        try:
+            _collect(scenario, run_dir, manifest)
+        except BaseException as err:
+            manifest.update(
+                status="invalid_fault" if isinstance(err, RestoreError) else "aborted",
+                invalid_reasons=[f"{type(err).__name__}: {err}"],
+                finished_at=utc_now(),
+            )
+            _write_manifest(run_dir, manifest)
+            raise
+    return _write_manifest(run_dir, manifest)
+
+
+def _collect(scenario: dict[str, Any], run_dir: Path, manifest: dict[str, Any]) -> None:
+    """The steps of run(). Fills in the manifest."""
+    artifacts = manifest["artifacts"]
+    artifacts.update(snapshot(run_dir, "pre"))
 
     # S01 also measures recovery, so its probes must cross the uplink before the fault.
     probing = scenario["scenario_id"] == "S01"
-    if probing:
-        paths = start_probes(run_dir, manifest)
-        if not manifest["path_exercised"]:
-            stop_probes()
-            manifest.update(status="invalid_path", finished_at=utc_now(), recovery=None)
-            return _write_manifest(run_dir, manifest)
-
+    probes_running = probing
     try:
+        if probing:
+            paths = start_probes(run_dir, manifest)
+            if not manifest["path_exercised"]:
+                manifest.update(status="invalid_path", finished_at=utc_now(), recovery=None)
+                return
         with inject_fault(scenario, run_dir) as record:
             time.sleep(HOLD_S)
             if scenario["fault_type"] == "none":
@@ -193,29 +212,30 @@ def run(scenario: dict[str, Any], run_id: str, run_dir: Path) -> dict[str, Any]:
                 record["symptom_observed"] = ends == 2 * ESTABLISHED_ENDS
                 record["symptom"] = f"healthy: {ends} of {2 * ESTABLISHED_ENDS} session ends up"
             artifacts.update(snapshot(run_dir, "during"))
-    except RestoreError as err:
-        manifest.update(status="invalid_fault", invalid_reasons=[str(err)], finished_at=utc_now())
-        _write_manifest(run_dir, manifest)
-        raise
-    for path in [*run_dir.glob("injection.json"), *sorted(run_dir.glob("readback_*"))]:
-        artifacts[path.name] = _rel(path)
-    time.sleep(BASELINE_S)
-    converged, converged_after = wait_converged()
+        for path in [*run_dir.glob("injection.json"), *sorted(run_dir.glob("readback_*"))]:
+            artifacts[path.name] = _rel(path)
+        time.sleep(BASELINE_S)
+        converged, converged_after = wait_converged()
 
-    if probing:
-        analysis = probe.analyze(*stop_probes(), paths)
-        (run_dir / "probe_loss.json").write_text(json.dumps(analysis, indent=2) + "\n")
-        artifacts["probe_loss.json"] = _rel(run_dir / "probe_loss.json")
-        manifest["flows"] = analysis["flows"]
-        manifest["per_path"] = analysis["per_path"]
-        manifest["recovery"] = {"path": "eth1", "recovery_ms": analysis["recovery_ms"]}
+        if probing:
+            probes_running = False
+            analysis = probe.analyze(*stop_probes(), paths)
+            (run_dir / "probe_loss.json").write_text(json.dumps(analysis, indent=2) + "\n")
+            artifacts["probe_loss.json"] = _rel(run_dir / "probe_loss.json")
+            manifest["flows"] = analysis["flows"]
+            manifest["per_path"] = analysis["per_path"]
+            manifest["recovery"] = {"path": "eth1", "recovery_ms": analysis["recovery_ms"]}
+
+    finally:
+        if probes_running:
+            stop_probes()
 
     artifacts.update(snapshot(run_dir, "post"))
     finished_at = utc_now()
-    (run_dir / "inet1_requests.log").write_text(requests_slice(started_at, finished_at))
+    (run_dir / "inet1_requests.log").write_text(requests_slice(manifest["started_at"], finished_at))
     artifacts["inet1_requests.log"] = _rel(run_dir / "inet1_requests.log")
     for r in ROUTERS:
-        (run_dir / f"frr_{r}.log").write_text(frr_slice(r, started_at, finished_at))
+        (run_dir / f"frr_{r}.log").write_text(frr_slice(r, manifest["started_at"], finished_at))
         artifacts[f"frr_{r}.log"] = _rel(run_dir / f"frr_{r}.log")
 
     reasons = invalid_reasons(record, scenario["scenario_id"], converged)
@@ -231,4 +251,3 @@ def run(scenario: dict[str, Any], run_id: str, run_dir: Path) -> dict[str, Any]:
         converged_after_restore=converged,
         converged_after_s=converged_after,
     )
-    return _write_manifest(run_dir, manifest)
