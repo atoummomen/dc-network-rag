@@ -11,4 +11,46 @@ interface {{ i.name }}
 interface lo
  ip address {{ r.loopback }}
 !
+{% if r.role == "leaf" %}
+ip prefix-list ANNOUNCE seq 10 permit {{ r.loopback }}
+ip prefix-list ANNOUNCE seq 20 permit {{ r.subnet }}
+!
+route-map RM-OUT-ANNOUNCE permit 10
+ match ip address prefix-list ANNOUNCE
+!
+{% elif r.role == "edge" %}
+ip prefix-list DEFAULT seq 10 permit 0.0.0.0/0
+!
+route-map RM-OUT-DEFAULT permit 10
+ match ip address prefix-list DEFAULT
+!
+{% else %}
+route-map RM-OUT-ANY permit 10
+!
+{% endif %}
+route-map RM-IN-ANY permit 10
+!
+router bgp {{ r.asn }}
+ bgp router-id {{ r.router_id }}
+ no bgp default ipv4-unicast
+{% for n in r.neighbors %}
+ neighbor {{ n.ip }} remote-as {{ n.asn }}
+{% endfor %}
+ !
+ address-family ipv4 unicast
+{% if r.role == "leaf" %}
+  network {{ r.loopback }}
+  network {{ r.subnet }}
+{% endif %}
+{% for n in r.neighbors %}
+  neighbor {{ n.ip }} activate
+  neighbor {{ n.ip }} route-map RM-IN-ANY in
+  neighbor {{ n.ip }} route-map {{ r.out_map }} out
+{% if r.role == "edge" %}
+  neighbor {{ n.ip }} default-originate
+{% endif %}
+{% endfor %}
+  maximum-paths 2
+ exit-address-family
+!
 end

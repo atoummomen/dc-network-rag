@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TOPO_FILE = ROOT / "topology" / "topology.yaml"
 TEMPLATES = ROOT / "topology" / "templates"
 OUT = ROOT / "topology" / "generated"
+# Outbound eBGP policy by router role; RM-IN-ANY is the inbound policy for every neighbor.
+OUT_MAP = {"spine": "RM-OUT-ANY", "leaf": "RM-OUT-ANNOUNCE", "edge": "RM-OUT-DEFAULT"}
 
 
 def build(topo: dict[str, Any]) -> dict[str, Any]:
@@ -21,11 +23,31 @@ def build(topo: dict[str, Any]) -> dict[str, Any]:
         a, b = link["a"], link["b"]
         a_if = f"eth{len(ifaces[a]) + 1}"
         b_if = f"eth{len(ifaces[b]) + 1}"
-        ifaces[a].append({"name": a_if, "ip": link.get("a_ip", ""), "peer": b})
-        ifaces[b].append({"name": b_if, "ip": link.get("b_ip", ""), "peer": a})
+        ifaces[a].append(
+            {"name": a_if, "ip": link.get("a_ip", ""), "peer": b, "peer_ip": link.get("b_ip", "")}
+        )
+        ifaces[b].append(
+            {"name": b_if, "ip": link.get("b_ip", ""), "peer": a, "peer_ip": link.get("a_ip", "")}
+        )
         links.append({"a": a, "a_if": a_if, "b": b, "b_if": b_if})
 
-    routers = [{"name": n, **spec, "ifaces": ifaces[n]} for n, spec in topo["routers"].items()]
+    routers = []
+    for n, spec in topo["routers"].items():
+        neighbors = [
+            {"ip": i["peer_ip"].split("/")[0], "asn": topo["routers"][i["peer"]]["asn"]}
+            for i in ifaces[n]
+            if i["peer"] in topo["routers"]
+        ]
+        routers.append(
+            {
+                **spec,
+                "name": n,
+                "router_id": spec["loopback"].split("/")[0],
+                "ifaces": ifaces[n],
+                "neighbors": neighbors,
+                "out_map": OUT_MAP[spec["role"]],
+            }
+        )
     hosts = [
         {
             "name": n,
