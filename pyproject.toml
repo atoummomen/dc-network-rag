@@ -2,7 +2,15 @@
 name = "dc-network-rag"
 version = "0.0.1"
 requires-python = ">=3.12"
-dependencies = ["jinja2>=3.1", "pyyaml>=6.0"]
+dependencies = [
+    "huggingface-hub>=2.8",
+    "jinja2>=3.1",
+    "numpy>=2.5",
+    "onnxruntime>=1.32",
+    "pyyaml>=6.0",
+    "qdrant-client>=1.21,<1.22",
+    "tokenizers>=0.21,<1",
+]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "types-PyYAML>=6.0"]
@@ -12,7 +20,11 @@ line-length = 100
 
 [tool.mypy]
 strict = true
-files = ["topology", "tests", "sim"]
+files = ["topology", "tests", "sim", "dcrag", "evaluation"]
+
+[[tool.mypy.overrides]]
+module = ["onnxruntime.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
