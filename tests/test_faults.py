@@ -71,7 +71,7 @@ class Lab:
             self.mtu[args[-3]] = args[-1]
         elif "ip -br link show" in cmd:
             return 0, f"eth1@if1 {'UP' if self.link_up else 'DOWN'} \n"
-        elif "ip link show" in cmd:
+        elif "ip link show" in cmd and args[-1] in self.mtu:
             return 0, f"3: {args[-1]}@if1: <UP> mtu {self.mtu[args[-1]]} qdisc noqueue\n"
         elif "remote-as" in cmd:
             self.asn = args[-1].split()[-1]
@@ -239,6 +239,8 @@ def test_s06_drops_evidence_and_expects_abstain(lab: Lab) -> None:
         "during_bgp_spine1.json": json.dumps({"peers": peers}),
         "during_bfd_spine1.json": json.dumps(bfd),
         "during_bgp_leaf2.json": '{"peers": {}}',
+        "during_config_spine1.txt": "neighbor 10.0.1.1 remote-as 65101\nneighbor 10.0.1.3 bfd\n",
+        "frr_spine1.log": "neighbor 10.0.1.1(leaf1) Down\nneighbor 10.0.1.3(leaf2) Up\n",
     }
     for name, text in content.items():
         (source / name).write_text(text)
@@ -249,11 +251,14 @@ def test_s06_drops_evidence_and_expects_abstain(lab: Lab) -> None:
         "during_bgp_spine1.json",
         "during_bfd_spine1.json",
         "during_bgp_leaf2.json",
+        "during_config_spine1.txt",
+        "frr_spine1.log",
     }
     for path in out.iterdir():
         text = path.read_text()
         assert "leaf1" not in text and "10.0.1.1" not in text, path
     assert "leaf2" in (out / "during_bgp_spine1.json").read_text()
+    assert (out / "during_config_spine1.txt").read_text() == "neighbor 10.0.1.3 bfd\n"
     truth = json.loads((collect.TRUTH / "T-S06.json").read_text())
     assert truth["expected_answer"] == "abstain"
     assert truth["fault_type"] == "insufficient_evidence"
@@ -265,3 +270,21 @@ def test_every_scenario_file_is_valid_or_derived() -> None:
             assert path.name == "S06.yaml"
         else:
             assert load_scenario(path)["scenario_id"] == path.stem
+
+
+def test_every_scenario_leaves_the_same_evidence_files(lab: Lab) -> None:
+    # Only injector files may differ: otherwise the file list itself gives the fault away.
+    def evidence(sid: str) -> set[str]:
+        names = {p.name for p in (collect.RUNS / run.execute(scenario(sid))["run_id"]).iterdir()}
+        return {n for n in names if not n.startswith("readback_")}
+
+    assert evidence("S02") == evidence("S03") == evidence("S04") == evidence("S05")
+
+
+def test_frr_slice_uses_log_timestamps(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(collect, "RUNS", tmp_path)
+    log = tmp_path / "dc-p0" / "leaf3" / "frr.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("2026/12/21 20:00:00 a\n2026/12/21 20:00:05 b\n2026/12/21 20:00:09 c\n")
+    out = collect.frr_slice("leaf3", "2026-12-21T20:00:05Z", "2026-12-21T20:00:08Z")
+    assert out == "2026/12/21 20:00:05 b\n"
