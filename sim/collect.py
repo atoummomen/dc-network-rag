@@ -87,11 +87,13 @@ def wait_converged() -> tuple[bool, float]:
     return False, round(time.monotonic() - start, 1)
 
 
-# Same arithmetic as scripts/recovery.sh: recovery = longest run of lost 100 ms probes.
+# Same rule as scripts/recovery.sh (recovery = longest run of lost 100 ms probes), with the
+# probe numbering fixed: recovery.sh counts from seq=1 and so reports one phantom lost probe.
 def loss_summary(text: str) -> dict[str, int]:
     sent = int(re.search(r"(\d+) packets transmitted", text).group(1))  # type: ignore[union-attr]
     got = {int(s) for s in re.findall(r"seq=(\d+)", text)}
-    missing = sorted(set(range(1, sent + 1)) - got)
+    # busybox ping numbers probes from seq=0, so the sent probes are 0 .. sent-1.
+    missing = sorted(set(range(sent)) - got)
     longest = run = 0
     prev: int | None = None
     for m in missing:

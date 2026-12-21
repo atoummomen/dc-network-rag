@@ -43,9 +43,9 @@ case "$*" in
 esac
 """
 
-PING_TEXT = """64 bytes from 10.10.20.11: seq=1 ttl=62 time=0.1 ms
-64 bytes from 10.10.20.11: seq=2 ttl=62 time=0.1 ms
-64 bytes from 10.10.20.11: seq=5 ttl=62 time=0.1 ms
+PING_TEXT = """64 bytes from 10.10.20.11: seq=0 ttl=62 time=0.1 ms
+64 bytes from 10.10.20.11: seq=1 ttl=62 time=0.1 ms
+64 bytes from 10.10.20.11: seq=4 ttl=62 time=0.1 ms
 5 packets transmitted, 3 packets received
 """
 
@@ -300,3 +300,14 @@ def test_dcrag_never_reads_ground_truth() -> None:
 def test_sim_never_imports_dcrag() -> None:
     for path in (ROOT / "sim").rglob("*.py"):
         assert "dcrag" not in path.read_text(), path
+
+
+def test_loss_summary_counts_probes_from_seq_zero() -> None:
+    full = "".join(f"64 bytes from x: seq={i} ttl=62 time=0.1 ms\n" for i in range(5))
+    full += "5 packets transmitted, 5 packets received\n"
+    assert collect.loss_summary(full) == {
+        "probes_sent": 5,
+        "probes_lost": 0,
+        "longest_loss_run": 0,
+        "recovery_ms": 0,
+    }
