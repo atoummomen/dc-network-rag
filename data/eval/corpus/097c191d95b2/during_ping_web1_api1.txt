@@ -1,0 +1,8 @@
+PING 10.10.20.11 (10.10.20.11): 56 data bytes
+64 bytes from 10.10.20.11: seq=0 ttl=61 time=0.101 ms
+64 bytes from 10.10.20.11: seq=1 ttl=61 time=0.098 ms
+64 bytes from 10.10.20.11: seq=2 ttl=61 time=0.099 ms
+
+--- 10.10.20.11 ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 0.098/0.099/0.101 ms

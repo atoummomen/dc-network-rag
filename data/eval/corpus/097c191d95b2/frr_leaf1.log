@@ -1,0 +1,7 @@
+2026/12/21 21:32:19 BGP: [PXVXG-TFNNT] %ADJCHANGE: neighbor 10.0.1.0(spine1) in vrf default Down Interface down
+2026/12/21 21:32:30 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.1.0 6/7 (Cease/Connection Collision Resolution) 0 bytes 
+2026/12/21 21:32:30 BGP: [HZN6M-XRM1G] %NOTIFICATION: received from neighbor 10.0.1.0 6/7 (Cease/Connection Collision Resolution) 0 bytes 
+2026/12/21 21:32:30 BGP: [P3GYW-PBKQG][EC 33554466] 10.0.1.0 [FSM] unexpected packet received in state OpenSent
+2026/12/21 21:32:30 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.1.0 5/1 (Neighbor Events Error/Receive Unexpected Message in OpenSent State) 0 bytes 
+2026/12/21 21:32:30 BGP: [N9HHH-F8H1M] %ADJCHANGE: neighbor 10.0.1.0(spine1) in vrf default Up
+2026/12/21 21:32:31 BGP: [M59KS-A3ZXZ] bgp_update_receive_eor: rcvd End-of-RIB for IPv4 Unicast from 10.0.1.0 in vrf default

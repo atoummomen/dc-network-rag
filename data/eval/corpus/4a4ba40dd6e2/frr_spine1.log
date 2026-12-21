@@ -1,0 +1,12 @@
+2026/12/21 21:36:17 BGP: [HZN6M-XRM1G] %NOTIFICATION: received from neighbor 10.0.1.1 6/6 (Cease/Other Configuration Change) 0 bytes 
+2026/12/21 21:36:17 BGP: [PXVXG-TFNNT] %ADJCHANGE: neighbor 10.0.1.1(leaf1) in vrf default Down BGP Notification received
+2026/12/21 21:36:19 BGP: [HZN6M-XRM1G] %NOTIFICATION: received from neighbor 10.0.1.1 2/2 (OPEN Message Error/Bad Peer AS) 2 bytes fd e8
+2026/12/21 21:36:19 BGP: [P3GYW-PBKQG][EC 33554466] 10.0.1.1 [FSM] unexpected packet received in state OpenSent
+2026/12/21 21:36:19 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.1.1 5/1 (Neighbor Events Error/Receive Unexpected Message in OpenSent State) 0 bytes 
+2026/12/21 21:36:19 BGP: [HZN6M-XRM1G] %NOTIFICATION: received from neighbor 10.0.1.1 2/2 (OPEN Message Error/Bad Peer AS) 2 bytes fd e8
+2026/12/21 21:36:20 BGP: [HZN6M-XRM1G] %NOTIFICATION: received from neighbor 10.0.1.1 2/2 (OPEN Message Error/Bad Peer AS) 2 bytes fd e8
+2026/12/21 21:36:22 BGP: [HZN6M-XRM1G] %NOTIFICATION: received from neighbor 10.0.1.1 2/2 (OPEN Message Error/Bad Peer AS) 2 bytes fd e8
+2026/12/21 21:36:23 BGP: [HZN6M-XRM1G] %NOTIFICATION: received from neighbor 10.0.1.1 2/2 (OPEN Message Error/Bad Peer AS) 2 bytes fd e8
+2026/12/21 21:36:26 BGP: [HZN6M-XRM1G] %NOTIFICATION: received from neighbor 10.0.1.1 2/2 (OPEN Message Error/Bad Peer AS) 2 bytes fd e8
+2026/12/21 21:36:34 BGP: [N9HHH-F8H1M] %ADJCHANGE: neighbor 10.0.1.1(leaf1) in vrf default Up
+2026/12/21 21:36:35 BGP: [M59KS-A3ZXZ] bgp_update_receive_eor: rcvd End-of-RIB for IPv4 Unicast from 10.0.1.1 in vrf default

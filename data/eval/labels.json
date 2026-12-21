@@ -1,0 +1,114 @@
+{
+  "097c191d95b2": {
+    "set": "dev",
+    "fault_type": "link_failure",
+    "node": "leaf1",
+    "interface": "eth1",
+    "expected_answer": "diagnose"
+  },
+  "1c1631958591": {
+    "set": "dev",
+    "fault_type": "bgp_remote_as_mismatch",
+    "node": "leaf3",
+    "interface": "eth2",
+    "expected_answer": "diagnose"
+  },
+  "eb8b19be3e8f": {
+    "set": "dev",
+    "fault_type": "mtu_mismatch",
+    "node": "leaf1",
+    "interface": "eth1,eth2",
+    "expected_answer": "diagnose"
+  },
+  "e163d20b70ad": {
+    "set": "dev",
+    "fault_type": "firewall_drop",
+    "node": "db1",
+    "interface": null,
+    "expected_answer": "diagnose"
+  },
+  "c42d72d692e6": {
+    "set": "dev",
+    "fault_type": "nat_missing",
+    "node": "edge1",
+    "interface": null,
+    "expected_answer": "diagnose"
+  },
+  "c0cb4753c17a": {
+    "set": "dev",
+    "fault_type": "link_failure",
+    "node": "spine1",
+    "interface": "eth1",
+    "expected_answer": "diagnose"
+  },
+  "3659e378f85a": {
+    "set": "dev",
+    "fault_type": "none",
+    "node": null,
+    "interface": null,
+    "expected_answer": "abstain"
+  },
+  "7eb041605d9a": {
+    "set": "dev",
+    "fault_type": "none",
+    "node": null,
+    "interface": null,
+    "expected_answer": "abstain"
+  },
+  "2d3c7ead95a1": {
+    "set": "dev",
+    "fault_type": "none",
+    "node": null,
+    "interface": null,
+    "expected_answer": "abstain"
+  },
+  "bae8e4bbf288": {
+    "set": "dev",
+    "fault_type": "insufficient_evidence",
+    "node": null,
+    "interface": null,
+    "expected_answer": "abstain"
+  },
+  "a65f1b1669ad": {
+    "set": "test",
+    "fault_type": "link_failure",
+    "node": "leaf2",
+    "interface": "eth2",
+    "expected_answer": "diagnose"
+  },
+  "4a4ba40dd6e2": {
+    "set": "test",
+    "fault_type": "bgp_remote_as_mismatch",
+    "node": "leaf1",
+    "interface": "eth1",
+    "expected_answer": "diagnose"
+  },
+  "bb196b4cf2fd": {
+    "set": "test",
+    "fault_type": "mtu_mismatch",
+    "node": "leaf2",
+    "interface": "eth1,eth2",
+    "expected_answer": "diagnose"
+  },
+  "9daa2909ac84": {
+    "set": "test",
+    "fault_type": "none",
+    "node": null,
+    "interface": null,
+    "expected_answer": "abstain"
+  },
+  "d68dbd36cb73": {
+    "set": "test",
+    "fault_type": "none",
+    "node": null,
+    "interface": null,
+    "expected_answer": "abstain"
+  },
+  "668a96231ac8": {
+    "set": "test",
+    "fault_type": "none",
+    "node": null,
+    "interface": null,
+    "expected_answer": "abstain"
+  }
+}

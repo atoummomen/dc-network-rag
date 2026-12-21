@@ -1,0 +1,5 @@
+2026/12/21 21:34:23 BGP: [PXVXG-TFNNT] %ADJCHANGE: neighbor 10.0.1.1(leaf1) in vrf default Down Interface down
+2026/12/21 21:34:34 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.1.1 6/7 (Cease/Connection Collision Resolution) 0 bytes 
+2026/12/21 21:34:34 BGP: [XP8XW-X8QHC][EC 33554452] bgp_process_packet: BGP OPEN receipt failed for peer: 10.0.1.1(Outgoing)
+2026/12/21 21:34:34 BGP: [N9HHH-F8H1M] %ADJCHANGE: neighbor 10.0.1.1(leaf1) in vrf default Up
+2026/12/21 21:34:35 BGP: [M59KS-A3ZXZ] bgp_update_receive_eor: rcvd End-of-RIB for IPv4 Unicast from 10.0.1.1 in vrf default

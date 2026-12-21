@@ -1,0 +1,16 @@
+2026/12/21 21:36:17 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.1.0 6/6 (Cease/Other Configuration Change) 0 bytes 
+2026/12/21 21:36:17 BGP: [PXVXG-TFNNT] %ADJCHANGE: neighbor 10.0.1.0(spine1) in vrf default Down Remote AS changed
+2026/12/21 21:36:19 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.1.0 2/2 (OPEN Message Error/Bad Peer AS) 6 bytes fd e8
+2026/12/21 21:36:19 BGP: [XP8XW-X8QHC][EC 33554452] bgp_process_packet: BGP OPEN receipt failed for peer: 10.0.1.0(Incoming)
+2026/12/21 21:36:19 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.1.0 2/2 (OPEN Message Error/Bad Peer AS) 6 bytes fd e8
+2026/12/21 21:36:19 BGP: [XP8XW-X8QHC][EC 33554452] bgp_process_packet: BGP OPEN receipt failed for peer: 10.0.1.0(Outgoing)
+2026/12/21 21:36:20 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.1.0 2/2 (OPEN Message Error/Bad Peer AS) 6 bytes fd e8
+2026/12/21 21:36:20 BGP: [XP8XW-X8QHC][EC 33554452] bgp_process_packet: BGP OPEN receipt failed for peer: 10.0.1.0(Incoming)
+2026/12/21 21:36:22 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.1.0 2/2 (OPEN Message Error/Bad Peer AS) 6 bytes fd e8
+2026/12/21 21:36:22 BGP: [XP8XW-X8QHC][EC 33554452] bgp_process_packet: BGP OPEN receipt failed for peer: 10.0.1.0(Incoming)
+2026/12/21 21:36:23 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.1.0 2/2 (OPEN Message Error/Bad Peer AS) 6 bytes fd e8
+2026/12/21 21:36:23 BGP: [XP8XW-X8QHC][EC 33554452] bgp_process_packet: BGP OPEN receipt failed for peer: 10.0.1.0(Outgoing)
+2026/12/21 21:36:26 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.1.0 2/2 (OPEN Message Error/Bad Peer AS) 6 bytes fd e8
+2026/12/21 21:36:26 BGP: [XP8XW-X8QHC][EC 33554452] bgp_process_packet: BGP OPEN receipt failed for peer: 10.0.1.0(Incoming)
+2026/12/21 21:36:34 BGP: [N9HHH-F8H1M] %ADJCHANGE: neighbor 10.0.1.0(spine1) in vrf default Up
+2026/12/21 21:36:35 BGP: [M59KS-A3ZXZ] bgp_update_receive_eor: rcvd End-of-RIB for IPv4 Unicast from 10.0.1.0 in vrf default

@@ -1,0 +1,17 @@
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+2: eth0@if371: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default 
+    link/ether 5a:87:c1:8a:44:e3 brd ff:ff:ff:ff:ff:ff link-netnsid 0
+3: br0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 9500 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    link/ether aa:c1:ab:35:80:c3 brd ff:ff:ff:ff:ff:ff
+4: br0.30@br0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 9500 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    link/ether aa:c1:ab:35:80:c3 brd ff:ff:ff:ff:ff:ff
+386: eth1@if387: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 9500 qdisc noqueue state UP mode DEFAULT group default 
+    link/ether aa:c1:ab:b0:56:55 brd ff:ff:ff:ff:ff:ff link-netnsid 1
+    altname clab-o-ee3a189a6dc79287
+391: eth2@if392: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 9500 qdisc noqueue state UP mode DEFAULT group default 
+    link/ether aa:c1:ab:c1:68:a7 brd ff:ff:ff:ff:ff:ff link-netnsid 2
+    altname clab-o-13c9a405fd583477
+399: eth3@if398: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 9500 qdisc noqueue master br0 state UP mode DEFAULT group default 
+    link/ether aa:c1:ab:35:80:c3 brd ff:ff:ff:ff:ff:ff link-netnsid 3
+    altname clab-o-b3c0f8bb73c20e74
