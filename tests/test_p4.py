@@ -10,19 +10,21 @@ from typing import Any
 import httpx
 import pytest
 
-from dcrag import diagnose, env, llm
+from dcrag import diagnose, env, llm, sparse
 from dcrag.ask import show
 from dcrag.config import CORPUS, RETRIES
 from dcrag.diagnose import ABSTAIN, Answer, Diagnosis, request, validate
 from dcrag.events import Event, EvidenceError, change_events, group, interface_to
-from dcrag.ingest import LEAK
+from dcrag.ingest import LEAK, log_time
 from dcrag.rules import diagnose_by_rules
 from evaluation import freeze
-from evaluation.diagnose import answer_all, ranking, score
+from evaluation.diagnose import DOCUMENTS, answer_all, ranking, replay, score
+from evaluation.freeze import LABELS
 
 IP_LINK = """2: eth0@if9: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP
 3: eth1@if10: <{flags}> mtu {mtu} qdisc noqueue state X
 """
+LABELS_NOW = json.loads(LABELS.read_text())
 UP = "BROADCAST,MULTICAST,UP,LOWER_UP"
 NFT = "chain input {\n\ttcp dport 5432 ip saddr 10.10.20.11 accept\n\ttcp dport 5432 drop\n}\n"
 
@@ -363,7 +365,12 @@ def test_score_counts() -> None:
         )
 
     def label(fault: str, node: str | None, expected: str) -> dict[str, Any]:
-        return {"fault_type": fault, "node": node, "expected_answer": expected}
+        return {
+            "fault_type": fault,
+            "node": node,
+            "interface": None,
+            "expected_answer": expected,
+        }
 
     labels = {
         "a": label("link_failure", "leaf1", "diagnose"),
@@ -383,14 +390,49 @@ def test_score_counts() -> None:
     assert (r.fault_type, r.node, r.faults) == (2, 1, 2)
     assert (r.abstained, r.abstains, r.false_healthy, r.healthy) == (2, 3, 1, 2)
     assert (r.right, r.total, r.invalid_json, r.latency_s) == (3, 5, 1, 3)
+    assert (r.diagnoses, r.interface) == (3, 1)
     assert ranking(r) == (-0.8, -1.0, -0.6, 3)
 
 
 def test_an_abstain_that_names_a_fault_earns_nothing() -> None:
     filled = Diagnosis(decision="abstain", fault_type="link_failure", node="leaf1")
-    label = {"fault_type": "link_failure", "node": "leaf1", "expected_answer": "diagnose"}
+    label = {
+        "fault_type": "link_failure",
+        "node": "leaf1",
+        "interface": None,
+        "expected_answer": "diagnose",
+    }
     r = score({"a": Answer(filled)}, {"a": label})
     assert (r.fault_type, r.node, r.right) == (0, 0, 0)
+
+
+HEALTHY = [i for i, w in LABELS_NOW.items() if w["fault_type"] == "none"]
+
+
+@pytest.mark.parametrize("incident", LABELS_NOW)
+def test_the_model_never_sees_what_happened_after_the_during_snapshot(incident: str) -> None:
+    root = CORPUS / incident
+    events = change_events(root)
+    for chunk in diagnose.retrieve(diagnose.incident_chunks(incident), diagnose.QUESTION, events):
+        assert not chunk["source_file"].startswith("post_"), chunk["chunk_id"]
+        clock = (root / f"during_clock_{chunk['device']}.txt").read_text().strip()
+        for line in chunk["text"].splitlines():
+            assert (log_time(line) or "") <= clock or not chunk["source_file"].endswith(".log")
+
+
+@pytest.mark.parametrize("incident", HEALTHY)
+def test_without_events_the_model_sees_every_kind_of_snapshot(incident: str) -> None:
+    chunks = diagnose.retrieve(diagnose.incident_chunks(incident), diagnose.QUESTION, [])
+    kinds = {
+        c["source_file"].split("_")[1] for c in chunks if c["source_file"].startswith("during")
+    }
+    assert {"bfd", "bgp", "config", "interfaces", "nft"} <= kinds
+
+
+def test_rank_returns_only_chunks_that_match() -> None:
+    chunks = [{"text": "alpha beta"}, {"text": "gamma"}, {"text": "delta"}]
+    assert sparse.rank("alpha", chunks, 3) == [chunks[0]]
+    assert sparse.rank("nothing here", chunks, 3) == []
 
 
 def test_quota_stops_the_eval_and_reports_progress(capsys: pytest.CaptureFixture[str]) -> None:
@@ -413,16 +455,37 @@ def test_an_overloaded_model_is_left_incomplete() -> None:
     assert list(answer_all("m", ["a", "b", "c"], ask)) == ["a"]
 
 
-def test_replay_reads_saved_responses_and_never_connects(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_replay_accepts_the_published_documents() -> None:
+    assert replay() == 0
+
+
+@pytest.mark.parametrize("document", [0, 1])
+@pytest.mark.parametrize("change", ["row", "swap", "prose row"])
+def test_replay_notices_a_changed_document(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, document: int, change: str
 ) -> None:
-    monkeypatch.setattr(llm, "RESPONSES", tmp_path)
-    body = {"model": "m", "messages": []}
-    with pytest.raises(llm.LLMError, match="no saved response"):
-        llm.Replay().complete(body, "inc")
-    path = llm._cache_path(body, "inc")
-    path.parent.mkdir()
-    path.write_text('{"latency_s": 2, "response": {"choices": [{"message": {"content": "x"}}]}}')
-    assert llm.Replay().complete(body, "inc") == {"content": "x", "latency_s": 2}
-    with pytest.raises(llm.LLMError):  # another prompt is another request
-        llm.Replay().complete({**body, "messages": ["changed"]}, "inc")
+    text = DOCUMENTS[document].read_text()
+    rules = [ln for ln in text.splitlines() if ln.startswith("| rules |")]
+    if change == "row":
+        text = text.replace(rules[0], rules[0].replace("6/6", "5/6"))
+    elif change == "swap":
+        text = text.replace("### Test set", "### X").replace("### Development set", "### Test set")
+        text = text.replace("### X", "### Development set")
+    else:
+        text = text.replace(rules[0], f"{rules[0]}\n{rules[1]}")
+    edited = tmp_path / "edited.md"
+    edited.write_text(text)
+    monkeypatch.setattr("evaluation.diagnose.DOCUMENTS", (edited,))
+    assert replay() == 1
+
+
+@pytest.mark.parametrize("field", ["fault_type", "node", "interface"])
+def test_replay_notices_a_changed_label(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, field: str
+) -> None:
+    labels = json.loads(LABELS.read_text())
+    next(w for w in labels.values() if w["interface"])[field] = "changed"
+    edited = tmp_path / "labels.json"
+    edited.write_text(json.dumps(labels))
+    monkeypatch.setattr("evaluation.diagnose.LABELS", edited)
+    assert replay() == 1

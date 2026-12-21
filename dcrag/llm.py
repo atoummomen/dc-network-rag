@@ -35,21 +35,11 @@ def _cache_path(body: dict[str, Any], incident: str) -> Path:
     return RESPONSES / str(body["model"]) / f"{incident}-{key}.json"
 
 
-def _read(path: Path) -> dict[str, Any]:
+def read_saved(path: Path) -> dict[str, Any]:
     saved = json.loads(path.read_text())
     choices = saved["response"].get("choices") or [{}]  # a blocked reply has none
     content = choices[0].get("message", {}).get("content") or ""
     return {"content": content, "latency_s": saved["latency_s"]}
-
-
-class Replay:
-    """Answers from saved responses only. Needs no key and never opens a connection."""
-
-    def complete(self, body: dict[str, Any], incident: str) -> dict[str, Any]:
-        path = _cache_path(body, incident)
-        if not path.exists():
-            raise LLMError(f"no saved response for incident {incident}")
-        return _read(path)
 
 
 class Gemini:
@@ -74,7 +64,7 @@ class Gemini:
             saved = {"latency_s": latency, "response": response.json()}
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(saved, indent=2) + "\n")
-        return _read(path)
+        return read_saved(path)
 
     def _send(self, method: str, url: str, body: dict[str, Any] | None) -> httpx.Response:
         for attempt in range(RETRIES):

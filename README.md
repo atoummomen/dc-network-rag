@@ -1,10 +1,10 @@
 # dc-network-rag
 
-This project injects faults into a small data center network, collects evidence from the devices, and tries to name the cause. Two methods are compared on the same incidents: fixed rules, and a language model that must quote the evidence it used.
+This project injects faults into a small data center network, collects evidence from the devices, and tries to name the cause. Two methods are compared on the same incidents: fixed rules, and a language model that must back its answer with quotes from the evidence.
 
-The network runs in containers with [containerlab](https://containerlab.dev). The routers run FRRouting. A tool breaks one thing at a time, saves what every device reports before, during and after, and restores the network.
+The network runs in containers with [containerlab](https://containerlab.dev). The routers run FRRouting. A tool breaks one thing at a time, saves the state of the devices before, during and after, and restores the network.
 
-On the held-out test set, both methods got 6 of 6 incidents right. That set is small and similar to the development set, so read the [limitations](#limitations) with the results.
+On a test set of 6 incidents, both methods got all of them right. A system that never answers gets 3 of 6. The set is small and similar to the development set, so read the [limitations](#limitations) with the results.
 
 ## How it works
 
@@ -29,9 +29,11 @@ flowchart TB
     truth --> eval
 ```
 
-A run counts only if the fault was applied, its symptom was seen, and the restore gave back exactly the state from before. The evidence is then frozen under an incident id that does not reveal the scenario.
+A run counts only if the lab was clean, the fault was applied, its symptom was seen, and the restore gave back the state from before. The evidence is then frozen under an incident id. The id is a hash, so the evidence does not name the scenario, but it is not a secret: the notes list the runs it was made from.
 
-If the model returns invalid JSON, or a quote that is not in the evidence, the answer becomes "abstain" and is counted as such.
+If the model returns invalid JSON, a quote that is not in the evidence, or a device that does not exist, the answer becomes "abstain". On an incident where abstaining is right, such a reply still earns the point. The check shows that a quote is real and that one quote is about the named device. It does not show that the quote proves the cause.
+
+Diagnosis uses BM25 only. The embedding model and the vector store are used in the separate retrieval experiment below.
 
 ## Network
 
@@ -45,16 +47,16 @@ Two spines, three leaves and one edge router, with eBGP and BFD on every router 
 | leaf3 | leaf, VLAN 30 | 65103 | db1 10.10.30.11 (PostgreSQL) |
 | edge1 | NAT to the outside | 65200 | inet1 192.0.2.2 |
 
-inet1 requests `http://192.0.2.1/api/items` once per second. The request passes edge1, web1, api1 and db1.
+inet1 requests `http://192.0.2.1/api/items` about once per second. The request passes edge1, web1, api1 and db1.
 
 ## Faults
 
 | Id | Set | Fault | Where | Symptom that must be seen |
 |---|---|---|---|---|
 | S01 | dev | interface down | leaf1 eth1 | leaf1 loses BFD to spine1 |
-| S01R | dev | interface down | spine1 eth1 | leaf1 loses BFD within 600 to 1500 ms |
+| S01R | dev | interface down | spine1 eth1 | the BFD timer on leaf1 expires within 600 to 1500 ms |
 | S02 | dev | wrong BGP remote AS | leaf3 toward spine2 | session not Established |
-| S03 | dev | MTU 1400 | leaf1 uplinks | 1373-byte DF ping fails, 1372 passes |
+| S03 | dev | MTU 1400 | leaf1 uplinks | DF ping with 1373 data bytes fails, 1372 passes |
 | S04 | dev | firewall drop on tcp/5432 | db1 | api1 cannot connect |
 | S05 | dev | NAT rule missing | edge1 | inet1 sees the private source address |
 | S06 | dev | S01 without leaf1's evidence | none | the right answer is to abstain |
@@ -65,24 +67,32 @@ inet1 requests `http://192.0.2.1/api/items` once per second. The request passes 
 
 ## Results
 
-### Diagnosis
+The diagnosis tables describe the system as it was when the answers were given (tag `p4-done`). An audit later changed what the model sees, so the current code has not been scored with a model yet, and the test set is no longer unseen. See [docs/notes/p6.md](docs/notes/p6.md).
 
-Test set: 6 incidents, run once, after the prompt, rules and retrieval were frozen.
+"Always abstain" is what a system that never answers would score. "Top-1" counts a right fault type and node, or a right abstention. "Valid citations" counts the replies that name a cause and quote text that is really in the evidence.
 
-| Method | Fault type | Node | Both right, or right abstention | False diagnosis on healthy runs | Valid citations | Median latency |
-|---|---|---|---|---|---|---|
-| rules | 3/3 | 3/3 | 6/6 | 0/3 | n/a | under 0.1 s |
-| gemini-3.5-flash-lite | 3/3 | 3/3 | 6/6 | 0/3 | 6/6 | 1.30 s |
+### Test set
 
-Development set: 10 incidents. The rules were written from these, and the model was selected on them.
+6 incidents: 3 faults and 3 healthy runs. The model answered each of them once, after the prompt, rules and retrieval were frozen.
 
-| Method | Fault type | Node | Both right, or right abstention | False diagnosis on healthy runs | Valid citations | Median latency |
-|---|---|---|---|---|---|---|
-| rules | 6/6 | 6/6 | 10/10 | 0/3 | n/a | under 0.1 s |
-| gemini-3.5-flash-lite | 5/6 | 5/6 | 9/10 | 0/3 | 9/10 | 1.25 s |
-| gemini-3.1-flash-lite | 4/6 | 4/6 | 7/10 | 0/3 | 9/10 | 1.61 s |
+| Method | Fault type | Node | Interface | Top-1 | Correct abstention | False diagnosis, healthy | Valid JSON | Valid citations | Median latency |
+|---|---|---|---|---|---|---|---|---|---|
+| always abstain | 0/3 | 0/3 | 0/3 | 3/6 | 3/3 | 0/3 | n/a | n/a | n/a |
+| rules | 3/3 | 3/3 | 3/3 | 6/6 | 3/3 | 0/3 | n/a | n/a | n/a |
+| gemini-3.5-flash-lite | 3/3 | 3/3 | 3/3 | 6/6 | 3/3 | 0/3 | 6/6 | 3/3 | 1.30 s |
 
-gemini-3.8-flash was not evaluated. Its free tier allows 20 requests per day, and it answered 3 of 10 incidents before the limit.
+### Development set
+
+10 incidents. The rules were written from these, the prompt was revised once on them, and the model was selected on them.
+
+| Method | Fault type | Node | Interface | Top-1 | Correct abstention | False diagnosis, healthy | Valid JSON | Valid citations | Median latency |
+|---|---|---|---|---|---|---|---|---|---|
+| always abstain | 0/6 | 0/6 | 0/6 | 4/10 | 4/4 | 0/3 | n/a | n/a | n/a |
+| rules | 6/6 | 6/6 | 6/6 | 10/10 | 4/4 | 0/3 | n/a | n/a | n/a |
+| gemini-3.5-flash-lite | 5/6 | 5/6 | 5/6 | 9/10 | 4/4 | 0/3 | 10/10 | 5/6 | 1.25 s |
+| gemini-3.1-flash-lite | 4/6 | 4/6 | 4/6 | 7/10 | 3/4 | 0/3 | 10/10 | 5/6 | 1.61 s |
+
+gemini-3.1-flash-lite wrongly blamed spine1 in S06, where the right answer is to abstain. gemini-3.8-flash was not evaluated: its free tier allows 20 requests per day, and it answered 3 of 10 incidents before the limit.
 
 ### Retrieval
 
@@ -101,7 +111,7 @@ A separate experiment: 20 questions, each with one expected file, searched insid
 
 ### Without the lab
 
-You need [uv](https://docs.astral.sh/uv/), make, git and jq. This rebuilds both diagnosis tables from the committed evidence and saved model responses. It needs no API key, and no network after `uv sync`.
+You need [uv](https://docs.astral.sh/uv/), make, git and jq. `make replay` rebuilds both diagnosis tables from the committed evidence and the saved model answers, and fails if this README differs. It needs no API key, and no network after `uv sync`.
 
 ```bash
 uv sync
@@ -112,7 +122,7 @@ make replay
 
 ### With the lab
 
-You also need Docker, containerlab (0.77.0 was used) and sudo for the deploy.
+You also need containerlab (0.77.0 was used), sudo for the deploy, and Docker that your user can run without sudo. The nodes install packages when they start, with pinned versions that the mirrors may drop some day.
 
 ```bash
 cp .env.example .env    # then set DB_PASSWORD
@@ -127,26 +137,35 @@ make down
 
 ### With a model
 
-Set `LLM_BASE_URL` and `LLM_API_KEY` in `.env` for an OpenAI-compatible endpoint. Answers are cached, so a repeated question costs nothing.
+Set `LLM_BASE_URL` and `LLM_API_KEY` in `.env`. The code speaks the OpenAI chat format, but the model name is a constant in `dcrag/config.py`, and only Gemini was tried. Answers are cached, so repeating the same question costs nothing.
 
 ```bash
 make ask INCIDENT=4a4ba40dd6e2 Q="Why did the BGP session drop?"
 ```
 
-`make ingest`, `make index` and `make eval` run the retrieval experiment. They need Docker and your own lab runs, because the raw runs are not in the repository.
+`make ask` reads the frozen incidents in `data/eval/corpus`. `make freeze` replaces them, and the labels, with your own last `run-all` and `run-test`. After that, `make replay` no longer matches the published tables.
+
+`make ingest` and `make index` build the retrieval index from your own lab runs, and need Docker. `make eval` works only on the author's machine: the 20 questions belong to runs that are not in the repository.
 
 ## Limitations
 
 - The test set has 6 incidents: 3 faults and 3 healthy runs. A perfect score on it says little about accuracy in general.
 - Test faults are the same types as the development faults, on other devices. Firewall and NAT faults are in the development set only.
 - The rules were committed 13 seconds after the first of the six test runs started. The author reports not having read any test output by then; the history cannot prove this.
+- The prompt and the retrieval changed after the test evidence was committed, for reasons found on the development set. No test answer existed at that time; the history cannot prove that nobody looked at the evidence.
 - The model adds no accuracy over the rules. It receives the change events, which nearly name the cause. What it adds is a cited answer to a question in plain language.
-- Healthy runs have no change events, so abstaining on them is easy.
-- Abstaining on partial evidence was tested on one incident (S06).
-- Each incident was asked once. The stability of the answers was not measured.
+- Healthy runs have no change events at all, so "no events" separates them perfectly. A harmless change was never tested, and the rules would call an interface that was shut on purpose a fault.
+- For the MTU and NAT faults the evidence holds only the changed setting. The failing ping and the wrong source address are checked by the injector and are not in the evidence.
+- The test faults reuse the values of the development faults (AS 65009, MTU 1400).
+- "Interface down" is an administrative shutdown. A cut cable, with no carrier on both ends, gives an abstention.
+- The MTU fault is tested from the leaf outwards, where the sender gets an ICMP error. The other direction, where large packets disappear silently, is not tested.
+- Abstaining on partial evidence was tested on one incident (S06), and one sentence of the prompt was written because of it.
+- With the final prompt each incident was asked once, so stability was not measured. Revising the prompt once changed the outcome of 2 of 10 development incidents for the selected model.
+- Whether retrieval helps was not measured: there is no run with the change events alone.
 - Retrieval for diagnosis is guided by the diff: files that changed come first. Its results cannot be compared with the retrieval table.
 - The device filter in the retrieval table uses the correct device from the answer key. Those rows are an upper bound.
 - The 20 retrieval questions were written after seeing the evidence. One question is 5 points of recall.
+- A retrieval hit counts any chunk of the right file, even one without the answer.
 - The retrieval table cannot be reproduced from this repository alone.
 
 ## Layout

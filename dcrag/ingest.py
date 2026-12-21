@@ -74,16 +74,29 @@ def log_time(text: str) -> str | None:
 
 
 def chunk_run(
-    run_dir: Path, spans: Callable[[str], Spans], incident: str | None = None
+    run_dir: Path,
+    spans: Callable[[str], Spans],
+    incident: str | None = None,
+    live: bool = False,
 ) -> Iterator[dict[str, Any]]:
-    """Chunks of one run directory. A corpus directory is already named by its incident ID."""
+    """Chunks of one run directory. A corpus directory is already named by its incident ID.
+
+    live: only what was known at the during snapshot. No post snapshots, no later log lines.
+    """
     incident = incident or incident_id(run_dir.name)
     for path in sorted(run_dir.iterdir()):
         described = describe(path.name)
         if described is None or "_clock_" in path.name:  # a clock only dates the other snapshots
             continue
+        if live and path.name.startswith("post_"):
+            continue
         device, header = described
-        for part, text in enumerate(split(header, path.read_text(), spans)):
+        body = path.read_text()
+        if live and path.suffix == ".log":
+            clock = (run_dir / f"during_clock_{device}.txt").read_text().strip()
+            lines = body.splitlines(keepends=True)
+            body = "".join(ln for ln in lines if (log_time(ln) or clock) <= clock)
+        for part, text in enumerate(split(header, body, spans)):
             chunk = {
                 "incident_id": incident,
                 "device": device,

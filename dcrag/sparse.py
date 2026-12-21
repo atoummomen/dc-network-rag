@@ -37,11 +37,22 @@ def search(
     return [chunk for _, chunk in sorted(scored, key=lambda pair: -pair[0])[:k]]
 
 
-def rank(query: str, chunks: list[Chunk], k: int) -> list[Chunk]:
-    """The k best of these chunks only, with word weights from them alone."""
+def _scores(query: str, chunks: list[Chunk]) -> list[float]:
     scores = BM25Okapi([tokenize(c["text"]) for c in chunks]).get_scores(tokenize(query))
-    best = sorted(range(len(chunks)), key=lambda i: -scores[i])[:k]
-    return [chunks[i] for i in best]
+    return [float(s) for s in scores]
+
+
+def best(query: str, chunks: list[Chunk]) -> Chunk:
+    """The best of a few chunks, even when none of them scores above zero."""
+    scores = _scores(query, chunks)
+    return chunks[scores.index(max(scores))]
+
+
+def rank(query: str, chunks: list[Chunk], k: int) -> list[Chunk]:
+    """The k best chunks that match the query, with word weights from these chunks alone."""
+    scores = _scores(query, chunks)
+    order = sorted(range(len(chunks)), key=lambda i: -scores[i])
+    return [chunks[i] for i in order if scores[i] > 0][:k]
 
 
 def fuse(rankings: list[list[Chunk]]) -> list[Chunk]:

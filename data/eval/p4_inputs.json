@@ -1,0 +1,396 @@
+{
+ "gemini-3.5-flash-lite": {
+  "097c191d95b2": {
+   "response": "097c191d95b2-a84a01b2fd65.json",
+   "chunks": [
+    "frr_leaf1.log#0",
+    "frr_spine1.log#0",
+    "during_bfd_leaf1.json#0",
+    "during_bgp_leaf1.json#0",
+    "during_interfaces_leaf1.txt#0",
+    "during_bfd_spine1.json#0",
+    "during_bgp_spine1.json#0",
+    "during_interfaces_spine1.txt#0",
+    "inet1_requests.log#17",
+    "inet1_requests.log#15"
+   ]
+  },
+  "1c1631958591": {
+   "response": "1c1631958591-f39750f5c274.json",
+   "chunks": [
+    "frr_leaf3.log#0",
+    "frr_leaf3.log#1",
+    "frr_spine2.log#0",
+    "during_bgp_spine2.json#1",
+    "during_bgp_leaf3.json#0",
+    "during_config_leaf3.txt#0",
+    "inet1_requests.log#2",
+    "inet1_requests.log#3",
+    "inet1_requests.log#1",
+    "inet1_requests.log#0"
+   ]
+  },
+  "eb8b19be3e8f": {
+   "response": "eb8b19be3e8f-1c4617c1f441.json",
+   "chunks": [
+    "during_interfaces_leaf1.txt#1",
+    "during_interfaces_leaf1.txt#0",
+    "inet1_requests.log#2",
+    "inet1_requests.log#0",
+    "inet1_requests.log#1",
+    "inet1_requests.log#3",
+    "inet1_requests.log#4",
+    "inet1_requests.log#5",
+    "post_interfaces_leaf1.txt#1",
+    "pre_interfaces_leaf1.txt#1"
+   ]
+  },
+  "e163d20b70ad": {
+   "response": "e163d20b70ad-21efd94fbebe.json",
+   "chunks": [
+    "inet1_requests.log#1",
+    "during_nft_db1.txt#0",
+    "inet1_requests.log#0",
+    "inet1_requests.log#2",
+    "post_nft_db1.txt#0",
+    "pre_nft_db1.txt#0",
+    "during_nft_edge1.txt#0",
+    "post_nft_edge1.txt#0",
+    "pre_nft_edge1.txt#0",
+    "pre_bgp_leaf3.json#1"
+   ]
+  },
+  "c42d72d692e6": {
+   "response": "c42d72d692e6-c06c9381426b.json",
+   "chunks": [
+    "during_nft_edge1.txt#0",
+    "post_nft_edge1.txt#0",
+    "pre_nft_edge1.txt#0",
+    "inet1_requests.log#2",
+    "inet1_requests.log#3",
+    "inet1_requests.log#4",
+    "inet1_requests.log#1",
+    "inet1_requests.log#5",
+    "during_nft_db1.txt#0",
+    "post_nft_db1.txt#0"
+   ]
+  },
+  "c0cb4753c17a": {
+   "response": "c0cb4753c17a-b48ef5fbae04.json",
+   "chunks": [
+    "frr_leaf1.log#0",
+    "frr_spine1.log#0",
+    "during_bfd_leaf1.json#0",
+    "during_bgp_leaf1.json#0",
+    "during_interfaces_leaf1.txt#0",
+    "during_bfd_spine1.json#0",
+    "during_bgp_spine1.json#0",
+    "during_interfaces_spine1.txt#0",
+    "inet1_requests.log#2",
+    "inet1_requests.log#0"
+   ]
+  },
+  "3659e378f85a": {
+   "response": "3659e378f85a-442701efeb96.json",
+   "chunks": [
+    "during_bfd_edge1.json#0",
+    "during_bfd_edge1.json#1",
+    "during_bfd_leaf1.json#0",
+    "during_bfd_leaf1.json#1",
+    "during_bfd_leaf2.json#0",
+    "during_bfd_leaf2.json#1",
+    "during_bfd_leaf3.json#0",
+    "during_bfd_leaf3.json#1",
+    "during_bfd_spine1.json#0",
+    "during_bfd_spine1.json#1"
+   ]
+  },
+  "7eb041605d9a": {
+   "response": "7eb041605d9a-e8995e4cc011.json",
+   "chunks": [
+    "during_bfd_edge1.json#0",
+    "during_bfd_edge1.json#1",
+    "during_bfd_leaf1.json#0",
+    "during_bfd_leaf1.json#1",
+    "during_bfd_leaf2.json#0",
+    "during_bfd_leaf2.json#1",
+    "during_bfd_leaf3.json#0",
+    "during_bfd_leaf3.json#1",
+    "during_bfd_spine1.json#0",
+    "during_bfd_spine1.json#1"
+   ]
+  },
+  "2d3c7ead95a1": {
+   "response": "2d3c7ead95a1-bbff68cda1aa.json",
+   "chunks": [
+    "during_bfd_edge1.json#0",
+    "during_bfd_edge1.json#1",
+    "during_bfd_leaf1.json#0",
+    "during_bfd_leaf1.json#1",
+    "during_bfd_leaf2.json#0",
+    "during_bfd_leaf2.json#1",
+    "during_bfd_leaf3.json#0",
+    "during_bfd_leaf3.json#1",
+    "during_bfd_spine1.json#0",
+    "during_bfd_spine1.json#1"
+   ]
+  },
+  "bae8e4bbf288": {
+   "response": "bae8e4bbf288-2949f2a4ca63.json",
+   "chunks": [
+    "during_interfaces_spine1.txt#0",
+    "inet1_requests.log#17",
+    "inet1_requests.log#12",
+    "inet1_requests.log#13",
+    "inet1_requests.log#14",
+    "inet1_requests.log#15",
+    "inet1_requests.log#16",
+    "inet1_requests.log#18",
+    "inet1_requests.log#19",
+    "inet1_requests.log#20"
+   ]
+  },
+  "a65f1b1669ad": {
+   "response": "a65f1b1669ad-be31757a2419.json",
+   "chunks": [
+    "frr_leaf2.log#0",
+    "frr_spine2.log#0",
+    "during_bfd_leaf2.json#0",
+    "during_bgp_leaf2.json#0",
+    "during_interfaces_leaf2.txt#0",
+    "during_bfd_spine2.json#0",
+    "during_bgp_spine2.json#0",
+    "during_interfaces_spine2.txt#0",
+    "inet1_requests.log#2",
+    "inet1_requests.log#3"
+   ]
+  },
+  "4a4ba40dd6e2": {
+   "response": "4a4ba40dd6e2-ac51eaba1e92.json",
+   "chunks": [
+    "frr_leaf1.log#0",
+    "frr_spine1.log#0",
+    "frr_spine1.log#1",
+    "frr_leaf1.log#2",
+    "during_bgp_leaf1.json#0",
+    "during_config_leaf1.txt#1",
+    "during_bgp_spine1.json#0",
+    "frr_leaf1.log#1",
+    "inet1_requests.log#1",
+    "inet1_requests.log#3"
+   ]
+  },
+  "bb196b4cf2fd": {
+   "response": "bb196b4cf2fd-0b0b447b99af.json",
+   "chunks": [
+    "during_interfaces_leaf2.txt#1",
+    "during_interfaces_leaf2.txt#0",
+    "inet1_requests.log#2",
+    "inet1_requests.log#0",
+    "inet1_requests.log#1",
+    "inet1_requests.log#3",
+    "inet1_requests.log#4",
+    "during_interfaces_spine2.txt#0",
+    "post_interfaces_spine2.txt#0",
+    "pre_interfaces_spine2.txt#0"
+   ]
+  },
+  "9daa2909ac84": {
+   "response": "9daa2909ac84-9853009ffd00.json",
+   "chunks": [
+    "during_bfd_edge1.json#0",
+    "during_bfd_edge1.json#1",
+    "during_bfd_leaf1.json#0",
+    "during_bfd_leaf1.json#1",
+    "during_bfd_leaf2.json#0",
+    "during_bfd_leaf2.json#1",
+    "during_bfd_leaf3.json#0",
+    "during_bfd_leaf3.json#1",
+    "during_bfd_spine1.json#0",
+    "during_bfd_spine1.json#1"
+   ]
+  },
+  "d68dbd36cb73": {
+   "response": "d68dbd36cb73-c0865ed070b8.json",
+   "chunks": [
+    "during_bfd_edge1.json#0",
+    "during_bfd_edge1.json#1",
+    "during_bfd_leaf1.json#0",
+    "during_bfd_leaf1.json#1",
+    "during_bfd_leaf2.json#0",
+    "during_bfd_leaf2.json#1",
+    "during_bfd_leaf3.json#0",
+    "during_bfd_leaf3.json#1",
+    "during_bfd_spine1.json#0",
+    "during_bfd_spine1.json#1"
+   ]
+  },
+  "668a96231ac8": {
+   "response": "668a96231ac8-36a1c4b025b1.json",
+   "chunks": [
+    "during_bfd_edge1.json#0",
+    "during_bfd_edge1.json#1",
+    "during_bfd_leaf1.json#0",
+    "during_bfd_leaf1.json#1",
+    "during_bfd_leaf2.json#0",
+    "during_bfd_leaf2.json#1",
+    "during_bfd_leaf3.json#0",
+    "during_bfd_leaf3.json#1",
+    "during_bfd_spine1.json#0",
+    "during_bfd_spine1.json#1"
+   ]
+  }
+ },
+ "gemini-3.1-flash-lite": {
+  "097c191d95b2": {
+   "response": "097c191d95b2-4dd79e479707.json",
+   "chunks": [
+    "frr_leaf1.log#0",
+    "frr_spine1.log#0",
+    "during_bfd_leaf1.json#0",
+    "during_bgp_leaf1.json#0",
+    "during_interfaces_leaf1.txt#0",
+    "during_bfd_spine1.json#0",
+    "during_bgp_spine1.json#0",
+    "during_interfaces_spine1.txt#0",
+    "inet1_requests.log#17",
+    "inet1_requests.log#15"
+   ]
+  },
+  "1c1631958591": {
+   "response": "1c1631958591-f00c891acfaf.json",
+   "chunks": [
+    "frr_leaf3.log#0",
+    "frr_leaf3.log#1",
+    "frr_spine2.log#0",
+    "during_bgp_spine2.json#1",
+    "during_bgp_leaf3.json#0",
+    "during_config_leaf3.txt#0",
+    "inet1_requests.log#2",
+    "inet1_requests.log#3",
+    "inet1_requests.log#1",
+    "inet1_requests.log#0"
+   ]
+  },
+  "eb8b19be3e8f": {
+   "response": "eb8b19be3e8f-c3b78829c96a.json",
+   "chunks": [
+    "during_interfaces_leaf1.txt#1",
+    "during_interfaces_leaf1.txt#0",
+    "inet1_requests.log#2",
+    "inet1_requests.log#0",
+    "inet1_requests.log#1",
+    "inet1_requests.log#3",
+    "inet1_requests.log#4",
+    "inet1_requests.log#5",
+    "post_interfaces_leaf1.txt#1",
+    "pre_interfaces_leaf1.txt#1"
+   ]
+  },
+  "e163d20b70ad": {
+   "response": "e163d20b70ad-8d850b2606d3.json",
+   "chunks": [
+    "inet1_requests.log#1",
+    "during_nft_db1.txt#0",
+    "inet1_requests.log#0",
+    "inet1_requests.log#2",
+    "post_nft_db1.txt#0",
+    "pre_nft_db1.txt#0",
+    "during_nft_edge1.txt#0",
+    "post_nft_edge1.txt#0",
+    "pre_nft_edge1.txt#0",
+    "pre_bgp_leaf3.json#1"
+   ]
+  },
+  "c42d72d692e6": {
+   "response": "c42d72d692e6-36dffe20cb01.json",
+   "chunks": [
+    "during_nft_edge1.txt#0",
+    "post_nft_edge1.txt#0",
+    "pre_nft_edge1.txt#0",
+    "inet1_requests.log#2",
+    "inet1_requests.log#3",
+    "inet1_requests.log#4",
+    "inet1_requests.log#1",
+    "inet1_requests.log#5",
+    "during_nft_db1.txt#0",
+    "post_nft_db1.txt#0"
+   ]
+  },
+  "c0cb4753c17a": {
+   "response": "c0cb4753c17a-84e93d2b3493.json",
+   "chunks": [
+    "frr_leaf1.log#0",
+    "frr_spine1.log#0",
+    "during_bfd_leaf1.json#0",
+    "during_bgp_leaf1.json#0",
+    "during_interfaces_leaf1.txt#0",
+    "during_bfd_spine1.json#0",
+    "during_bgp_spine1.json#0",
+    "during_interfaces_spine1.txt#0",
+    "inet1_requests.log#2",
+    "inet1_requests.log#0"
+   ]
+  },
+  "3659e378f85a": {
+   "response": "3659e378f85a-b74c4d25071a.json",
+   "chunks": [
+    "during_bfd_edge1.json#0",
+    "during_bfd_edge1.json#1",
+    "during_bfd_leaf1.json#0",
+    "during_bfd_leaf1.json#1",
+    "during_bfd_leaf2.json#0",
+    "during_bfd_leaf2.json#1",
+    "during_bfd_leaf3.json#0",
+    "during_bfd_leaf3.json#1",
+    "during_bfd_spine1.json#0",
+    "during_bfd_spine1.json#1"
+   ]
+  },
+  "7eb041605d9a": {
+   "response": "7eb041605d9a-67331db2c5f2.json",
+   "chunks": [
+    "during_bfd_edge1.json#0",
+    "during_bfd_edge1.json#1",
+    "during_bfd_leaf1.json#0",
+    "during_bfd_leaf1.json#1",
+    "during_bfd_leaf2.json#0",
+    "during_bfd_leaf2.json#1",
+    "during_bfd_leaf3.json#0",
+    "during_bfd_leaf3.json#1",
+    "during_bfd_spine1.json#0",
+    "during_bfd_spine1.json#1"
+   ]
+  },
+  "2d3c7ead95a1": {
+   "response": "2d3c7ead95a1-f8b7ebbca29f.json",
+   "chunks": [
+    "during_bfd_edge1.json#0",
+    "during_bfd_edge1.json#1",
+    "during_bfd_leaf1.json#0",
+    "during_bfd_leaf1.json#1",
+    "during_bfd_leaf2.json#0",
+    "during_bfd_leaf2.json#1",
+    "during_bfd_leaf3.json#0",
+    "during_bfd_leaf3.json#1",
+    "during_bfd_spine1.json#0",
+    "during_bfd_spine1.json#1"
+   ]
+  },
+  "bae8e4bbf288": {
+   "response": "bae8e4bbf288-9cd2f846a8e9.json",
+   "chunks": [
+    "during_interfaces_spine1.txt#0",
+    "inet1_requests.log#17",
+    "inet1_requests.log#12",
+    "inet1_requests.log#13",
+    "inet1_requests.log#14",
+    "inet1_requests.log#15",
+    "inet1_requests.log#16",
+    "inet1_requests.log#18",
+    "inet1_requests.log#19",
+    "inet1_requests.log#20"
+   ]
+  }
+ }
+}

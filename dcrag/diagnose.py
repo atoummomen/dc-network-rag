@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from functools import cache
+from itertools import zip_longest
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
@@ -78,19 +79,31 @@ Rules:
 
 
 @cache
-def incident_chunks(incident: str) -> list[Chunk]:
-    chunks = list(chunk_run(CORPUS / incident, token_spans, incident))
+def incident_chunks(incident: str, live: bool = True) -> list[Chunk]:
+    """The chunks of a frozen incident. live leaves out everything after the during snapshot."""
+    chunks = list(chunk_run(CORPUS / incident, token_spans, incident, live))
     return [{**c, "chunk_id": f"{c['source_file']}#{c['part']}"} for c in chunks]
 
 
+def overview(chunks: list[Chunk]) -> list[Chunk]:
+    """First chunks of the during snapshots: one of each kind in turn, devices in name order."""
+    kinds: dict[str, list[Chunk]] = {}
+    for c in chunks:
+        if c["source_file"].startswith("during_") and c["part"] == 0:
+            kinds.setdefault(c["source_file"].split("_")[1], []).append(c)
+    rounds = zip_longest(*(kinds[kind] for kind in sorted(kinds)))
+    return [c for one_of_each in rounds for c in one_of_each if c]
+
+
 def retrieve(chunks: list[Chunk], question: str, events: list[Event]) -> list[Chunk]:
-    """The best chunk for each change event, from the file it was seen in, then BM25 to fill up."""
+    """The best chunk of each change event's own file, then BM25 matches, then an overview."""
     found = []
     for event in events:
         same_file = [c for c in chunks if c["source_file"] == event.source_file]
-        found += sparse.rank(str(event), same_file, 1)
+        found.append(sparse.best(str(event), same_file))
     query = " ".join([question, *map(str, events)])
     found += sparse.rank(query, chunks, CONTEXT_CHUNKS)
+    found += overview(chunks)  # with no events the question alone may match nothing
     unique = {c["chunk_id"]: c for c in found}
     return list(unique.values())[: max(CONTEXT_CHUNKS, len({e.source_file for e in events}))]
 
