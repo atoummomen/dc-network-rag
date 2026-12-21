@@ -329,6 +329,24 @@ def test_firewall_run_needs_a_database_that_answers_first(lab: Lab) -> None:
     assert "not healthy before the fault" in manifest["invalid_reasons"][0]
 
 
+@pytest.mark.parametrize("command", ["nft list ruleset", "show bfd", "date -u", "ip link show"])
+def test_a_failed_snapshot_command_ends_the_run(lab: Lab, command: str) -> None:
+    answer = lab.answer
+
+    def fails_during(args: list[str], cmd: str) -> tuple[int, str]:
+        broken = (
+            command in cmd and lab.clock >= collect.HOLD_S and not cmd.endswith(("eth1", "eth2"))
+        )
+        return (1, "") if broken else answer(args, cmd)
+
+    lab.answer = fails_during  # type: ignore[method-assign]
+    clean = lab.state()
+    with pytest.raises(RuntimeError):
+        run.execute(scenario("S04"))
+    assert lab.state() == clean
+    assert not collect.TRUTH.exists()
+
+
 def test_already_active_fault_is_not_injected(lab: Lab, tmp_path: Path) -> None:
     lab.nat = False
     with (

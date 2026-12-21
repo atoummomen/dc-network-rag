@@ -14,7 +14,7 @@ from dcrag import diagnose, env, llm
 from dcrag.ask import show
 from dcrag.config import CORPUS, RETRIES
 from dcrag.diagnose import ABSTAIN, Answer, Diagnosis, request, validate
-from dcrag.events import Event, change_events, group, interface_to
+from dcrag.events import Event, EvidenceError, change_events, group, interface_to
 from dcrag.ingest import LEAK
 from dcrag.rules import diagnose_by_rules
 from evaluation import freeze
@@ -78,6 +78,35 @@ def test_events_group_by_adjacent_devices(incident: Path) -> None:
     assert parts == [["leaf3", "spine2"], ["inet1"]]
 
 
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("during_config_leaf3.txt", ""),
+        ("pre_config_leaf3.txt", "ERROR rc=1: No such container"),
+        ("during_bgp_leaf3.json", "{}"),
+        ("during_bgp_leaf3.json", "ERROR rc=1"),
+        ("during_clock_leaf3.txt", ""),
+        ("pre_bgp_spine2.json", ""),
+    ],
+)
+def test_broken_evidence_is_an_error_not_a_diagnosis(incident: Path, name: str, text: str) -> None:
+    (incident / name).write_text(text)
+    with pytest.raises(EvidenceError, match=name):
+        change_events(incident)
+
+
+def test_a_device_without_a_clock_is_an_error(incident: Path) -> None:
+    (incident / "during_clock_leaf3.txt").unlink()
+    with pytest.raises(EvidenceError, match="leaf3"):
+        change_events(incident)
+
+
+def test_bytes_that_are_not_utf8_are_an_error(incident: Path) -> None:
+    (incident / "frr_leaf3.log").write_bytes(b"2026/12/21 10:00:02 \xff\n")
+    with pytest.raises(EvidenceError, match="frr_leaf3.log"):
+        change_events(incident)
+
+
 def test_unchanged_snapshots_give_no_events(tmp_path: Path) -> None:
     same = IP_LINK.format(flags=UP, mtu=9500)
     root = write(
@@ -120,7 +149,12 @@ def test_unchanged_snapshots_give_no_events(tmp_path: Path) -> None:
             ("bgp_remote_as_mismatch", "eth2"),
         ),
         ("nft", NFT, NFT.replace("{\n", "{\n\ttcp dport 5432 drop\n", 1), ("firewall_drop", None)),
-        ("nft", 'oifname "eth3" masquerade\n', "", ("nat_missing", None)),
+        (
+            "nft",
+            'chain x {\n}\noifname "eth3" masquerade\n',
+            "chain x {\n}\n",
+            ("nat_missing", None),
+        ),
     ],
 )
 def test_rules(

@@ -17,11 +17,15 @@ import networkx as nx
 import yaml
 
 from dcrag.config import ROOT
-from dcrag.ingest import log_time
+from dcrag.ingest import describe, log_time
 from topology.generate import build
 
 LINK = re.compile(r"^\d+: (eth\d+)@\S+ <([^>]*)> mtu (\d+)", re.MULTILINE)
 HTTP_CODE = re.compile(r"HTTP (\d+)$")
+
+
+class EvidenceError(ValueError):
+    """An evidence file is missing, empty or unreadable, so nothing can be concluded from it."""
 
 
 @dataclass(frozen=True)
@@ -63,12 +67,33 @@ def _bfd(text: str) -> dict[tuple[str, str], str]:
 READERS = {"interfaces": (_links, "txt"), "bgp": (_bgp, "json"), "bfd": (_bfd, "json")}
 
 
+def _read(path: Path) -> str:
+    """The text of a snapshot. Empty output or an error message is not a state."""
+    text = _decode(path)
+    if not text.strip() or text.startswith("ERROR"):
+        raise EvidenceError(f"{path.name} holds no device output")
+    return text
+
+
+def _decode(path: Path) -> str:
+    try:
+        return path.read_text()
+    except (OSError, UnicodeDecodeError) as err:
+        raise EvidenceError(f"{path.name} cannot be read: {err}") from None
+
+
 def _state_changes(root: Path, device: str, clock: str) -> Iterator[Event]:
     for name, (read, suffix) in READERS.items():
         before, during = (root / f"{tag}_{name}_{device}.{suffix}" for tag in ("pre", "during"))
         if not (before.exists() and during.exists()):
             continue
-        old, new = read(before.read_text()), read(during.read_text())
+        states = []
+        for path in (before, during):
+            try:
+                states.append(read(_read(path)))
+            except (KeyError, TypeError, json.JSONDecodeError) as err:
+                raise EvidenceError(f"{path.name} cannot be parsed: {err!r}") from None
+        old, new = states
         for (kind, subject), value in new.items():
             was = old.get((kind, subject), value)
             if was != value:
@@ -80,7 +105,7 @@ def _line_changes(root: Path, device: str, clock: str) -> Iterator[Event]:
         before, during = (root / f"{tag}_{kind}_{device}.txt" for tag in ("pre", "during"))
         if not (before.exists() and during.exists()):
             continue
-        old, new = before.read_text().splitlines(), during.read_text().splitlines()
+        old, new = _read(before).splitlines(), _read(during).splitlines()
         for line in difflib.ndiff(old, new):
             if line[:2] == "- ":
                 yield Event(clock, device, during.name, kind, line[2:].strip(), "present", "absent")
@@ -91,7 +116,7 @@ def _line_changes(root: Path, device: str, clock: str) -> Iterator[Event]:
 def _log_events(root: Path, device: str, clock: str) -> Iterator[Event]:
     path = root / f"frr_{device}.log"
     seen = set()
-    for line in path.read_text().splitlines() if path.exists() else []:
+    for line in _decode(path).splitlines() if path.exists() else []:
         time, message = log_time(line), line.split("] ", 1)[-1]
         if time and time <= clock and "%" in message and message not in seen:
             seen.add(message)  # %ADJCHANGE and %NOTIFICATION; retries repeat them
@@ -101,7 +126,7 @@ def _log_events(root: Path, device: str, clock: str) -> Iterator[Event]:
 def _http_events(root: Path, device: str, clock: str) -> Iterator[Event]:
     path = root / f"{device}_requests.log"
     last = None
-    for line in path.read_text().splitlines() if path.exists() else []:
+    for line in _decode(path).splitlines() if path.exists() else []:
         time, code = log_time(line), HTTP_CODE.search(line)
         if not time or not code or time > clock:
             continue
@@ -113,8 +138,8 @@ def _http_events(root: Path, device: str, clock: str) -> Iterator[Event]:
 def change_events(root: Path) -> list[Event]:
     """Every change of an incident directory, oldest first."""
     events: list[Event] = []
-    for path in root.glob("during_clock_*.txt"):
-        device, clock = path.stem.removeprefix("during_clock_"), path.read_text().strip()
+    for device in sorted({found[0] for p in root.iterdir() if (found := describe(p.name))}):
+        clock = _read(root / f"during_clock_{device}.txt").strip()
         for find in (_state_changes, _line_changes, _log_events, _http_events):
             events += find(root, device, clock)
     return sorted(events, key=lambda e: (e.time, e.device, e.source_file, e.subject))

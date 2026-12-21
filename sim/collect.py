@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from sim import probe
-from sim.faults import BFD_RANGE_MS, LAB, bfd_in_range, docker, lab_problems
+from sim.faults import BFD_RANGE_MS, LAB, bfd_in_range, docker, lab_problems, must
 from sim.inject import RestoreError, inject_fault, interruptible, utc_now
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,7 +42,8 @@ def _vtysh(node: str, command: str) -> str:
 def snapshot(run_dir: Path, tag: str) -> dict[str, str]:
     """Write the state of every device for one moment; return {name: path}.
 
-    The same files for every scenario, so which files exist says nothing about the fault.
+    The same files for every scenario, so which files exist says nothing about the fault. A
+    command that fails ends the run: its empty output would read as a change.
     """
     written: dict[str, str] = {}
 
@@ -51,14 +52,14 @@ def snapshot(run_dir: Path, tag: str) -> dict[str, str]:
         written[name] = _rel(run_dir / name)
 
     for n in [*ROUTERS, *HOSTS]:
-        save(f"{tag}_clock_{n}.txt", docker(n, "date", "-u", "+%Y-%m-%dT%H:%M:%SZ").stdout)
+        save(f"{tag}_clock_{n}.txt", must(n, "date", "-u", "+%Y-%m-%dT%H:%M:%SZ"))
     for r in ROUTERS:
-        save(f"{tag}_bgp_{r}.json", _vtysh(r, "show bgp ipv4 unicast summary json"))
-        save(f"{tag}_bfd_{r}.json", _vtysh(r, "show bfd peers json"))
-        save(f"{tag}_config_{r}.txt", _vtysh(r, "show running-config"))
-        save(f"{tag}_interfaces_{r}.txt", docker(r, "ip", "link", "show").stdout)
+        save(f"{tag}_bgp_{r}.json", must(r, "vtysh", "-c", "show bgp ipv4 unicast summary json"))
+        save(f"{tag}_bfd_{r}.json", must(r, "vtysh", "-c", "show bfd peers json"))
+        save(f"{tag}_config_{r}.txt", must(r, "vtysh", "-c", "show running-config"))
+        save(f"{tag}_interfaces_{r}.txt", must(r, "ip", "link", "show"))
     for n in NFT_NODES:
-        save(f"{tag}_nft_{n}.txt", docker(n, "nft", "list", "ruleset").stdout)
+        save(f"{tag}_nft_{n}.txt", must(n, "nft", "list", "ruleset"))
     ping = docker("web1", "ping", "-c", "3", "-W", "2", probe.DST)
     save(f"{tag}_ping_web1_api1.txt", ping.stdout + ping.stderr)
     return written
