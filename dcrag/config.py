@@ -17,3 +17,5 @@ QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 QDRANT_URL = "http://127.0.0.1:6333"
 COLLECTION = "evidence"
+
+RRF_K = 60  # Reciprocal Rank Fusion constant

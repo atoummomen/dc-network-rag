@@ -9,6 +9,7 @@ dependencies = [
     "onnxruntime>=1.32",
     "pyyaml>=6.0",
     "qdrant-client>=1.21,<1.22",
+    "rank-bm25>=0.2.2",
     "tokenizers>=0.21,<1",
 ]
 
@@ -23,7 +24,7 @@ strict = true
 files = ["topology", "tests", "sim", "dcrag", "evaluation"]
 
 [[tool.mypy.overrides]]
-module = ["onnxruntime.*"]
+module = ["onnxruntime.*", "rank_bm25.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
