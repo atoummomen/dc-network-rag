@@ -94,3 +94,32 @@ def test_api1_keeps_container_alive_after_setup() -> None:
     clab = text_of("dc-p0.clab.yml")
     api_block = clab.split("    api1:")[1].split("    db1:")[0]
     assert "cmd: sleep infinity" in api_block
+
+
+def test_setup_scripts_fail_fast() -> None:
+    scripts = [p for p in rendered() if p.name == "setup.sh"]
+    assert len(scripts) == len(topo()["routers"]) + len(topo()["hosts"])
+    for path in scripts:
+        before = []
+        for line in rendered()[path].splitlines():
+            if line.strip() == "set -e":
+                break
+            before.append(line)
+        else:
+            raise AssertionError(f"{path}: no 'set -e'")
+        assert all(not ln.strip() or ln.startswith("#") for ln in before), path
+
+
+def test_db1_firewall_is_fail_closed() -> None:
+    setup = text_of("db1/setup.sh")
+    assert "\nnft -f /etc/dc/firewall.nft\n" in setup
+    assert "|| true" not in setup.split("ip route del default")[0]
+    assert "nft -f /etc/dc/firewall.nft || true" not in setup
+    # Package install is the first command, so a failed install stops before the route change.
+    assert setup.index("apk add") < setup.index("ip route del default")
+
+
+def test_edge_wait_timeout_exits_nonzero() -> None:
+    setup = text_of("edge1/setup.sh")
+    assert "has no 192.0.2.1/30 after 60 s" in setup
+    assert "exit 1" in setup[setup.index("has no 192.0.2.1/30") :]
