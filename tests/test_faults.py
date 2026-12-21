@@ -34,7 +34,7 @@ class Lab:
         self.link_up = True
         self.down_at = 0.0
         self.bfd_delay = 0.9
-        self.asn = "65000"
+        self.asn = {"10.0.2.4": "65000", "10.0.1.0": "65000"}
         self.mtu = {"eth1": "9500", "eth2": "9500"}
         self.rules = [(i + 2, r) for i, r in enumerate(BASE_RULES)]
         self.nat = True
@@ -44,7 +44,7 @@ class Lab:
         self.log: list[str] = []
 
     def state(self) -> tuple[Any, ...]:
-        return (self.link_up, self.asn, dict(self.mtu), list(self.rules), self.nat)
+        return (self.link_up, dict(self.asn), dict(self.mtu), list(self.rules), self.nat)
 
     def sleep(self, seconds: float) -> None:
         self.clock += seconds
@@ -74,17 +74,19 @@ class Lab:
         elif "ip link show" in cmd and args[-1] in self.mtu:
             return 0, f"3: {args[-1]}@if1: <UP> mtu {self.mtu[args[-1]]} qdisc noqueue\n"
         elif "remote-as" in cmd:
-            self.asn = args[-1].split()[-1]
+            self.asn[args[-1].split()[1]] = args[-1].split()[-1]
         elif "running-config" in cmd:
-            return 0, f" neighbor 10.0.2.4 remote-as {self.asn}\n"
+            return 0, "".join(f" neighbor {n} remote-as {a}\n" for n, a in self.asn.items())
         elif "show bgp" in cmd:
-            bad = down and self.asn != "65000"
-            return 0, json.dumps(
-                {"peers": {"10.0.2.4": {"state": "Idle" if bad else "Established"}}}
-            )
+            states = {
+                n: {"state": "Idle" if down and a != "65000" else "Established"}
+                for n, a in self.asn.items()
+            }
+            return 0, json.dumps({"peers": states})
         elif "show bfd" in cmd:
             gone = down and not self.link_up and self.clock - self.down_at >= self.bfd_delay
-            return 0, json.dumps([{"peer": "10.0.1.0", "status": "down" if gone else "up"}])
+            status = "down" if gone else "up"
+            return 0, json.dumps([{"peer": p, "status": status} for p in ("10.0.1.0", "10.0.2.2")])
         elif "nft insert" in cmd:
             self.rules.insert(0, (9, "tcp dport 5432 drop"))
         elif "nft delete" in cmd:
@@ -122,10 +124,18 @@ def scenario(sid: str) -> dict[str, Any]:
 
 
 def test_registry_covers_every_injectable_fault_type() -> None:
-    assert set(faults.FAULTS) == FAULT_TYPES - {"insufficient_evidence"} == set(BY_FAULT)
+    assert set(faults.FAULTS) == FAULT_TYPES - {"insufficient_evidence", "none"} == set(BY_FAULT)
 
 
-@pytest.mark.parametrize(("fault_type", "sid"), BY_FAULT.items())
+@pytest.mark.parametrize(
+    ("fault_type", "sid"),
+    [
+        *BY_FAULT.items(),
+        ("link_failure", "T01"),
+        ("bgp_remote_as_mismatch", "T02"),
+        ("mtu_mismatch", "T03"),
+    ],
+)
 def test_registry_contract(lab: Lab, fault_type: str, sid: str) -> None:
     fault, s, clean = faults.FAULTS[fault_type], scenario(sid), lab.state()
     before = fault.read_back(s)
@@ -199,6 +209,33 @@ def test_mtu_symptom_needs_the_boundary_size_to_pass(lab: Lab) -> None:
     lab.mtu = {"eth1": "1399", "eth2": "1399"}
     seen = faults.FAULTS["mtu_mismatch"].symptom(scenario("S03"), 0.0)
     assert not seen.observed  # 1372 fails too, so the fault is not the 1400 one
+
+
+def test_variants_target_the_held_out_location(lab: Lab) -> None:
+    for sid, wanted in {
+        "T01": "clab-dc-p0-leaf2 ip link set eth2 down",
+        "T02": "clab-dc-p0-leaf1 vtysh -c configure terminal -c router bgp 65101 "
+        "-c neighbor 10.0.1.0 remote-as 65009",
+        "T03": "clab-dc-p0-leaf2 ip link set eth1 mtu 1400",
+    }.items():
+        assert run.execute(scenario(sid))["status"] == "ok", sid
+        assert any(wanted in cmd for cmd in lab.log), sid
+    assert any("container:clab-dc-p0-api1" in cmd for cmd in lab.log)  # T03 pings from api1
+
+
+@pytest.mark.parametrize(("ends", "status"), [(32, "ok"), (31, "invalid_fault")])
+def test_healthy_run_injects_nothing(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch, ends: int, status: str
+) -> None:
+    monkeypatch.setattr(collect, "established_ends", lambda: ends)
+    clean = lab.state()
+    manifest = run.execute(scenario("H01"))
+    assert manifest["status"] == status and lab.state() == clean
+    assert not any(" set " in cmd or "nft -f" in cmd or "remote-as" in cmd for cmd in lab.log)
+    if status == "ok":
+        truth = json.loads((collect.TRUTH / f"{manifest['run_id']}.json").read_text())
+        assert truth["fault_type"] == "none" and truth["expected_answer"] == "abstain"
+        assert truth["root_cause"]["node"] is None
 
 
 def test_fault_missing_from_the_read_back_is_invalid() -> None:
