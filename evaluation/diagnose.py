@@ -75,14 +75,15 @@ def score(answers: dict[str, Answer], labels: dict[str, Label]) -> Report:
     abstains = [(a.final, w) for a, w in pairs if w["expected_answer"] == "abstain"]
     healthy = [f for f, w in abstains if w["fault_type"] == "none"]
     abstained = sum(f.decision == "abstain" for f, _ in abstains)
-    both = sum((f.fault_type, f.node) == (w["fault_type"], w["node"]) for f, w in faults)
+    found = [(f, w) for f, w in faults if f.decision == "diagnose"]  # an abstain names no fault
+    both = sum((f.fault_type, f.node) == (w["fault_type"], w["node"]) for f, w in found)
     return Report(
         total=len(pairs),
         faults=len(faults),
         abstains=len(abstains),
         healthy=len(healthy),
-        fault_type=sum(f.fault_type == w["fault_type"] for f, w in faults),
-        node=sum(f.node == w["node"] for f, w in faults),
+        fault_type=sum(f.fault_type == w["fault_type"] for f, w in found),
+        node=sum(f.node == w["node"] for f, w in found),
         right=both + abstained,
         abstained=abstained,
         false_healthy=sum(f.decision == "diagnose" for f in healthy),
@@ -117,7 +118,11 @@ def details(answers: dict[str, Answer], labels: dict[str, Label]) -> str:
     lines = []
     for incident, a in answers.items():
         f, w = a.final, labels[incident]
-        got = f"{f.fault_type} {f.node} {f.interface or ''}" if f.fault_type else "abstain"
+        got = (
+            f"{f.fault_type} {f.node} {f.interface or ''}"
+            if f.decision == "diagnose"
+            else "abstain"
+        )
         want = f"{w['fault_type']} {w['node'] or ''} {w['interface'] or ''}"
         note = f" ({a.problem}: {a.detail})" if a.problem else ""
         lines.append(

@@ -180,7 +180,21 @@ def test_interface_to_uses_the_topology() -> None:
 
 # Grounded answers
 
-CHUNKS = [{"chunk_id": "during_nft_db1.txt#0", "text": "tcp dport 5432 drop\nother"}]
+HEADER = "device db1, during, nft list ruleset\n"
+CHUNKS = [
+    {
+        "chunk_id": "during_nft_db1.txt#0",
+        "device": "db1",
+        "source_file": "during_nft_db1.txt",
+        "text": HEADER + "tcp dport 5432 drop\nother",
+    },
+    {
+        "chunk_id": "frr_leaf1.log#0",
+        "device": "leaf1",
+        "source_file": "frr_leaf1.log",
+        "text": "device leaf1, FRR log\nneighbor 10.0.1.0 Down",
+    },
+]
 
 
 def reply(**changes: Any) -> str:
@@ -214,6 +228,15 @@ def test_a_grounded_reply_is_kept() -> None:
         (reply(citations=cite("other.txt#0", "dport 5432 drop")), "invalid_citation"),
         (reply(citations=cite("during_nft_db1.txt#0", "dport 5432  drop")), "invalid_citation"),
         (reply(citations=cite("during_nft_db1.txt#0", "")), "invalid_json"),
+        # Quotes that are in the chunk but show nothing
+        (reply(citations=cite("during_nft_db1.txt#0", " ")), "invalid_citation"),
+        (reply(citations=cite("during_nft_db1.txt#0", "\n")), "invalid_citation"),
+        (reply(citations=cite("during_nft_db1.txt#0", "e")), "invalid_citation"),
+        (reply(citations=cite("during_nft_db1.txt#0", HEADER.strip())), "invalid_citation"),
+        # A cause that does not exist, or that no citation is about
+        (reply(node="mars"), "invalid_citation"),
+        (reply(node="leaf1", interface="eth77"), "invalid_citation"),
+        (reply(citations=cite("frr_leaf1.log#0", "neighbor 10.0.1.0 Down")), "invalid_citation"),
     ],
 )
 def test_a_reply_that_fails_a_check_becomes_an_abstain(raw: str, problem: str) -> None:
@@ -361,6 +384,13 @@ def test_score_counts() -> None:
     assert (r.abstained, r.abstains, r.false_healthy, r.healthy) == (2, 3, 1, 2)
     assert (r.right, r.total, r.invalid_json, r.latency_s) == (3, 5, 1, 3)
     assert ranking(r) == (-0.8, -1.0, -0.6, 3)
+
+
+def test_an_abstain_that_names_a_fault_earns_nothing() -> None:
+    filled = Diagnosis(decision="abstain", fault_type="link_failure", node="leaf1")
+    label = {"fault_type": "link_failure", "node": "leaf1", "expected_answer": "diagnose"}
+    r = score({"a": Answer(filled)}, {"a": label})
+    assert (r.fault_type, r.node, r.right) == (0, 0, 0)
 
 
 def test_quota_stops_the_eval_and_reports_progress(capsys: pytest.CaptureFixture[str]) -> None:

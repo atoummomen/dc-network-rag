@@ -9,11 +9,12 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 from dcrag import sparse
 from dcrag.config import CONTEXT_CHUNKS, CORPUS
 from dcrag.embed import token_spans
-from dcrag.events import Event, change_events, group, topology_graph
+from dcrag.events import Event, change_events, group, interfaces, topology_graph
 from dcrag.ingest import chunk_run
 from dcrag.llm import Client
 
 QUESTION = "What is the root cause of this incident?"
+MIN_QUOTE = 4  # characters without surrounding space; the shortest useful one is an MTU
 Chunk = dict[str, Any]
 
 
@@ -118,17 +119,42 @@ def request(model: str, question: str, events: list[Event], chunks: list[Chunk])
     }
 
 
+def ungrounded(reply: Diagnosis, chunks: list[Chunk]) -> str | None:
+    """Why the reply is not backed by the evidence it was given, or None.
+
+    This shows that the quotes are real and that one is about the named device. It does not show
+    that they prove the cause.
+    """
+    known = {c["chunk_id"]: c for c in chunks}
+    for c in reply.citations:
+        chunk = known.get(c.chunk_id)
+        # The first line is a header that ingestion adds. It is not evidence.
+        body = chunk["text"].split("\n", 1)[-1] if chunk else ""
+        if c.quote not in body or len(c.quote.strip()) < MIN_QUOTE:
+            return f"{c.chunk_id}: {c.quote!r}"
+    if reply.decision == "abstain":
+        return None
+    if not reply.citations:
+        return "no citation"
+    names = interfaces().get(reply.node or "")
+    if names is None:
+        return f"unknown device {reply.node!r}"
+    if reply.interface and not set(reply.interface.split(",")) <= names:
+        return f"{reply.node} has no interface {reply.interface!r}"
+    if all(known[c.chunk_id]["device"] != reply.node for c in reply.citations):
+        return f"no citation is about {reply.node}"
+    return None
+
+
 def validate(raw: str, chunks: list[Chunk], latency_s: float = 0.0) -> Answer:
     """Turn a reply into an answer. A reply that fails a check becomes an abstain."""
     try:
         reply = Diagnosis.model_validate_json(raw)
     except ValidationError as err:
         return Answer(ABSTAIN, raw, "invalid_json", str(err.errors()[0]["msg"]), latency_s)
-    texts = {c["chunk_id"]: c["text"] for c in chunks}
-    bad = [c for c in reply.citations if c.quote not in texts.get(c.chunk_id, "")]
-    if bad or (reply.decision == "diagnose" and not reply.citations):
-        detail = f"{bad[0].chunk_id}: {bad[0].quote!r}" if bad else "no citation"
-        return Answer(ABSTAIN, raw, "invalid_citation", detail, latency_s)
+    problem = ungrounded(reply, chunks)
+    if problem:
+        return Answer(ABSTAIN, raw, "invalid_citation", problem, latency_s)
     return Answer(reply, raw, latency_s=latency_s)
 
 

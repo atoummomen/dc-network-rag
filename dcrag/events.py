@@ -160,6 +160,15 @@ def topology_graph() -> "nx.Graph[str]":
     return graph
 
 
+def interfaces() -> dict[str, set[str]]:
+    """The interface names of every device in the topology."""
+    names: dict[str, set[str]] = {}
+    for link in _model()["links"]:
+        names.setdefault(link["a"], set()).add(link["a_if"])
+        names.setdefault(link["b"], set()).add(link["b_if"])
+    return names
+
+
 def interface_to(device: str, peer_ip: str) -> str | None:
     """The interface of a router that leads to a neighbor address."""
     for router in _model()["routers"]:
