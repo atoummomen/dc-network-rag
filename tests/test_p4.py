@@ -3,6 +3,7 @@
 import json
 import time
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -245,13 +246,15 @@ def gemini(
 
 
 def ok(text: str) -> httpx.Response:
-    return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+    response = httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+    response.elapsed = timedelta(seconds=1.5)
+    return response
 
 
 def test_429_backs_off_then_succeeds_and_is_cached(gemini: Any) -> None:
     client, waits = gemini([httpx.Response(429), httpx.Response(429), ok("hi")])
     body = {"model": "m", "messages": []}
-    assert client.complete(body, "inc")["content"] == "hi"
+    assert client.complete(body, "inc") == {"content": "hi", "latency_s": 1.5}  # not the waits
     assert waits == [2, 4]
     assert client.complete(body, "inc")["content"] == "hi"  # no reply left: this is the cache
 
@@ -335,3 +338,12 @@ def test_quota_stops_the_eval_and_reports_progress(capsys: pytest.CaptureFixture
     with pytest.raises(SystemExit):
         answer_all("m", ["a", "b", "c"], ask)
     assert "stopped after 1 of 3 incidents" in capsys.readouterr().out
+
+
+def test_an_overloaded_model_is_left_incomplete() -> None:
+    def ask(incident: str) -> Answer:
+        if incident == "b":
+            raise llm.LLMError("HTTP 503")
+        return Answer(ABSTAIN)
+
+    assert list(answer_all("m", ["a", "b", "c"], ask)) == ["a"]

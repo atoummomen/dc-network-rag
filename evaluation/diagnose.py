@@ -7,6 +7,7 @@ Labels are read only after every incident has its answer. Usage: python -m evalu
 import json
 import sys
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from statistics import median
 from typing import Any
@@ -14,7 +15,7 @@ from typing import Any
 from dcrag.config import CORPUS, LLM_CANDIDATES, LLM_MODEL
 from dcrag.diagnose import Answer, diagnose
 from dcrag.events import change_events
-from dcrag.llm import Gemini, LLMError
+from dcrag.llm import Gemini, LLMError, QuotaError
 from dcrag.rules import diagnose_by_rules
 from evaluation.freeze import LABELS
 
@@ -96,13 +97,16 @@ def ranking(report: Report) -> tuple[float, float, float, float]:
 
 
 def answer_all(name: str, incidents: list[str], ask: Callable[[str], Answer]) -> dict[str, Answer]:
+    """Ask about every incident, or as many as complete before an error. Quota stops the eval."""
     answers: dict[str, Answer] = {}
     for incident in incidents:
         try:
             answers[incident] = ask(incident)
         except LLMError as err:
             print(f"{name}: stopped after {len(answers)} of {len(incidents)} incidents: {err}")
-            raise SystemExit(1) from None
+            if isinstance(err, QuotaError):
+                raise SystemExit(1) from None
+            break
     return answers
 
 
@@ -129,13 +133,18 @@ def main(argv: list[str]) -> int:
     if missing:
         print(f"not offered by the endpoint: {sorted(missing)}")
         return 1
-    runs = {
-        "rules": answer_all(
-            "rules", incidents, lambda i: Answer(diagnose_by_rules(change_events(CORPUS / i)))
-        )
-    }
-    for model in models:
-        runs[model] = answer_all(model, incidents, lambda i, m=model: diagnose(client, m, i))  # type: ignore[misc]
+    runs = {"rules": {i: Answer(diagnose_by_rules(change_events(CORPUS / i))) for i in incidents}}
+
+    def run_model(model: str) -> dict[str, Answer]:
+        return answer_all(model, incidents, lambda i: diagnose(client, model, i))
+
+    with ThreadPoolExecutor() as pool:  # one thread per model
+        for model, answers in zip(models, pool.map(run_model, models), strict=True):
+            if len(answers) == len(incidents):
+                runs[model] = answers
+    if len(runs) == 1:
+        print("no model completed the set, so nothing is scored")
+        return 1
 
     labels = json.loads(LABELS.read_text())
     reports = {n: score(answers, labels) for n, answers in runs.items()}
@@ -145,7 +154,7 @@ def main(argv: list[str]) -> int:
     for n, report in reports.items():
         print(report.row(n, uses_llm=n != "rules"))
     if name == "dev":
-        print(f"\nselected: {min(models, key=lambda m: ranking(reports[m]))}")
+        print(f"\nselected: {min(set(runs) - {'rules'}, key=lambda m: ranking(reports[m]))}")
     return 0
 
 

@@ -46,9 +46,9 @@ class Gemini:
         key = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:12]
         path = RESPONSES / body["model"] / f"{incident}-{key}.json"
         if not path.exists():
-            start = time.monotonic()
             response = self._send("POST", "chat/completions", body)
-            saved = {"latency_s": round(time.monotonic() - start, 2), "response": response.json()}
+            latency = round(response.elapsed.total_seconds(), 2)  # the attempt that worked
+            saved = {"latency_s": latency, "response": response.json()}
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(saved, indent=2) + "\n")
         saved = json.loads(path.read_text())
