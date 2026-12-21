@@ -61,7 +61,12 @@ Host default route via its gateway. inet1 also holds 203.0.113.10/32 on lo.
 ### Edge NAT (P1a)
 
 - edge1 NAT: DNAT 192.0.2.1:80 to web1 10.10.10.11:80; masquerade 10.0.0.0/8 out of the inet1-facing interface.
-- Forward policy drop. Allowed flows: established/related; tcp/80 DNAT to web1 arriving from the WAN; ICMP echo-request from 10.0.0.0/8 out to the WAN.
+- Forward policy drop. The forward chain is exactly these rules after `policy drop`:
+  1. `ct state established,related accept`: replies to flows that were already allowed.
+  2. `iifname "<wan>" ip daddr 10.10.10.11 tcp dport 80 accept`: the DNAT path from the WAN to web1.
+  3. `iifname "<wan>" ip daddr 10.0.0.0/8 icmp type echo-request accept`: inet1 pings the fabric hosts (verify.sh, PLAN P0 host reachability).
+  4. `ip saddr 10.0.0.0/8 oifname "<wan>" icmp type echo-request accept`: fabric hosts ping inet1 (verify.sh).
+  No other protocol crosses the edge in either direction.
 
 ### Deliverables and gate for P0
 
