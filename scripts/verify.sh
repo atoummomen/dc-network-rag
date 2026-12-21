@@ -15,6 +15,10 @@ pass() { echo "PASS  $*"; }
 fail() { echo "FAIL  $*"; fails=$((fails + 1)); }
 vtysh() { docker exec "clab-$LAB-$1" vtysh -c "$2"; }
 
+# One pass over every check. Prints PASS/FAIL lines and sets $fails.
+checks() {
+fails=0
+
 # 8 eBGP sessions and 8 BFD sessions; each session is seen from both ends (16 ends).
 total_bgp=0
 total_bfd=0
@@ -57,9 +61,24 @@ for src in "${HOSTS[@]}"; do
   done
 done
 
-if [[ $fails -eq 0 ]]; then
-  echo "VERIFY OK"
-  exit 0
-fi
-echo "VERIFY FAILED: $fails check(s)"
-exit 1
+}
+
+# Re-check every 5 s until all pass or 120 s pass. VERIFY_* overrides exist for tests only.
+interval=${VERIFY_INTERVAL:-5}
+deadline=${VERIFY_DEADLINE:-120}
+start=$SECONDS
+while :; do
+  out=$(checks)
+  fails=$(grep -c '^FAIL' <<<"$out")
+  if [[ $fails -eq 0 ]]; then
+    echo "$out"
+    echo "VERIFY OK"
+    exit 0
+  fi
+  if (( SECONDS - start >= deadline )); then
+    grep '^FAIL' <<<"$out"
+    echo "VERIFY FAILED: $fails check(s) after ${deadline}s"
+    exit 1
+  fi
+  sleep "$interval"
+done
