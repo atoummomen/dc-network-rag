@@ -31,9 +31,13 @@ COMMANDS = {
     "nft": "nft list ruleset",
     "ping": "ping 10.10.20.11",
 }
+# Scenario IDs, run IDs, fault types and the injector's own words
 LEAK = re.compile(
-    r"\b[STH]0\d+R?\b|\d{8}T\d{6}Z|link_failure|bgp_remote_as_mismatch|mtu_mismatch"
-    r"|firewall_drop|nat_missing|insufficient_evidence"
+    r"(?<![A-Za-z0-9])[STH]0\d+R?(?![A-Za-z0-9])|\d{8}T\d{6}Z"
+    r"|link_failure|bgp_remote_as_mismatch|mtu_mismatch|firewall_drop|nat_missing"
+    r"|insufficient_evidence|remote_as_65009|mtu_1400|drop_tcp_5432|flush_postrouting"
+    r"|injected_at|expected_answer",
+    re.IGNORECASE,
 )
 TIME = re.compile(r"(\d{4})[-/](\d\d)[-/](\d\d)[T ](\d\d:\d\d:\d\d)")
 

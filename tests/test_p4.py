@@ -449,9 +449,9 @@ def test_a_failed_freeze_keeps_the_old_corpus(
 
 
 def test_committed_corpus_is_clean() -> None:
-    if not CORPUS.exists():
-        pytest.skip("not frozen yet")
-    for path in CORPUS.rglob("*.*"):
+    paths = list(CORPUS.rglob("*.*"))
+    assert len(paths) > 1000  # committed: a missing corpus is a failure, not a skip
+    for path in paths:
         assert not LEAK.search(f"{path.name}\n{path.read_text()}"), path
 
 

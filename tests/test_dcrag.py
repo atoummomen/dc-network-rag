@@ -70,7 +70,11 @@ def test_no_chunk_gives_the_scenario_away(run_dir: Path) -> None:
         assert not FORBIDDEN.search(line), line[:300]
 
 
-@pytest.mark.parametrize("leak", ["see S05", "S01R", "nat_missing", RUN_ID])
+@pytest.mark.parametrize(
+    "leak",
+    ["see S05", "S01R", "nat_missing", RUN_ID, "x_S01_y", "s03", "T02", "H01"]
+    + ["remote_as_65009", "drop_tcp_5432", "flush_postrouting", "mtu_1400", "expected_answer"],
+)
 def test_ingest_stops_on_a_leak(run_dir: Path, leak: str) -> None:
     (run_dir / "during_config_leaf3.txt").write_text(f"description {leak}")
     with pytest.raises(ValueError, match="would leak"):
