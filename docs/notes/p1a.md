@@ -136,3 +136,64 @@ Success: no issues found in 6 source files   (mypy)
 - docs(notes): this file and `docs/notes/blocker.md`
 
 Not pushed. Not tagged.
+
+## Review fixes
+
+Finding 1 (edge forward chain) is not applied. `docs/notes/conflicts.md` explains why: `scripts/verify.sh` needs inbound ICMP from the WAN to 10.0.0.0/8 (inet1 is a ping source), and PLAN.md's P0 deliverable requires inet1 to reach the host addresses. Findings 2 and 3 are done.
+
+Commits on this pass:
+
+- cfed506 fix(hosts): fail fast in setup scripts, fail closed on db1 firewall
+- cc27a3e docs(plan): update host-image line and edge forward policy
+- 318ee10 test(p1a): regression tests for review findings
+- docs(notes): this section and `docs/notes/conflicts.md`
+
+Gate output, verbatim:
+
+```
+$ make lint
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+14 files already formatted
+uv run mypy
+Success: no issues found in 6 source files
+LINT_RC=0
+
+$ make test
+uv run pytest -q
+...........................                                              [100%]
+27 passed in 7.55s
+TEST_RC=0
+
+$ make gen && git diff --exit-code && echo GEN_DIFF_CLEAN
+uv run python topology/generate.py
+GEN_DIFF_CLEAN
+```
+
+`sh -n` on each generated setup.sh (ten files, syntax only): no errors.
+
+nft syntax with the lab's nftables version (1.1.1-r0), standalone container with NET_ADMIN only:
+
+```
+nftables-1.1.1-r0 x86_64 {nftables} (GPL-2.0-or-later) [installed]
+FIREWALL_NFT_CHECK_OK
+NAT_NFT_CHECK_OK
+```
+
+Fail-closed check: rendered db1 setup.sh, nft absent, default route present, apk repository unreachable (the install cannot succeed):
+
+```
+before: default via 172.17.0.1 dev eth0 
+172.17.0.0/16 dev eth0 scope link  src 172.17.0.2 
++ set -e
++ apk add --no-cache -q 'nftables=1.1.1-r0'
+ERROR: unable to select packages:
+  nftables (no such package):
+    required by: world[nftables=1.1.1-r0]
+setup exit=1
+after:  default via 172.17.0.1 dev eth0 
+172.17.0.0/16 dev eth0 scope link  src 172.17.0.2 
+```
+
+The script exits 1 at the install, before `ip route del`, and the default route is still there.
