@@ -23,7 +23,7 @@ RRF_K = 60  # Reciprocal Rank Fusion constant
 
 # LLM: Gemini through its OpenAI-compatible endpoint (LLM_BASE_URL and LLM_API_KEY in .env).
 LLM_CANDIDATES = ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
-LLM_MODEL = ""  # selected on the dev set
+LLM_MODEL = "gemini-3.5-flash-lite"  # selected on the dev set, see docs/PLAN.md "P4"
 RESPONSES = ROOT / "data" / "eval" / "responses"
 CONTEXT_CHUNKS = 10
 RETRIES = 6  # HTTP 429, 5xx and timeouts; waits 2, 4, 8, 16, 32 s

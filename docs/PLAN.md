@@ -213,6 +213,7 @@ LLM: Google Gemini through its OpenAI-compatible endpoint. `LLM_BASE_URL` and `L
 ### Eval and gate
 
 - Up to three stable flash-class models are compared on the dev set only, ranked by JSON validity, citation validity, top-1 accuracy, then latency. The selected one runs the test set once. No prompt or rule changes after that.
+- **Selected: `gemini-3.5-flash-lite`** (2026-12-22), from the two candidates that completed the dev set. The other was `gemini-3.1-flash-lite`. `gemini-3.8-flash` is not evaluated, because of its free-tier daily quota: its 3 partial answers are excluded from the ranking.
 - Reported for rules and LLM, as counts: fault_type accuracy, node accuracy, citation validity, correct abstention, false diagnosis on healthy incidents, latency.
 - If quota blocks the eval, it stops and reports how many incidents completed. The model is not switched mid-evaluation.
 - `make ask INCIDENT=<id> Q="..."` prints the decision, cause and citations.
