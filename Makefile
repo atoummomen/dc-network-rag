@@ -1,7 +1,7 @@
 LAB := dc-p0
 CLAB := topology/generated/$(LAB).clab.yml
 
-.PHONY: gen up down verify recovery test lint
+.PHONY: gen up down verify recovery test lint s01
 
 gen:
 	uv run python topology/generate.py
@@ -31,3 +31,7 @@ lint:
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run mypy
+
+# Inject S01 (leaf1 eth1 down), collect the run, write its ground truth. No sudo needed.
+s01:
+	uv run python -m sim.run sim/scenarios/S01.yaml
