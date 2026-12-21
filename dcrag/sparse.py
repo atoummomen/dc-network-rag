@@ -37,6 +37,13 @@ def search(
     return [chunk for _, chunk in sorted(scored, key=lambda pair: -pair[0])[:k]]
 
 
+def rank(query: str, chunks: list[Chunk], k: int) -> list[Chunk]:
+    """The k best of these chunks only, with word weights from them alone."""
+    scores = BM25Okapi([tokenize(c["text"]) for c in chunks]).get_scores(tokenize(query))
+    best = sorted(range(len(chunks)), key=lambda i: -scores[i])[:k]
+    return [chunks[i] for i in best]
+
+
 def fuse(rankings: list[list[Chunk]]) -> list[Chunk]:
     """Reciprocal Rank Fusion: each ranking gives a chunk 1 / (RRF_K + rank)."""
     scores: dict[tuple[str, str, int], float] = {}
