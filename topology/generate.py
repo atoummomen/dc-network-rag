@@ -91,15 +91,20 @@ def render(topo: dict[str, Any]) -> dict[Path, str]:
     return files
 
 
+def prepare_runs(topo: dict[str, Any], runs: Path) -> None:
+    """Create each router's FRR log dir; FRR (uid 100) writes frr.log into it."""
+    for name in topo["routers"]:
+        log_dir = runs / topo["lab"] / name
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_dir.chmod(0o777)
+
+
 def main() -> None:
     topo: dict[str, Any] = yaml.safe_load(TOPO_FILE.read_text())
     for path, text in render(topo).items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    for name in topo["routers"]:  # FRR log bind-mount targets must exist before deploy
-        log_dir = ROOT / "data" / "runs" / topo["lab"] / name
-        log_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.chmod(0o777)  # frr daemons (uid 100) write frr.log into this host dir
+    prepare_runs(topo, ROOT / "data" / "runs")
 
 
 if __name__ == "__main__":
