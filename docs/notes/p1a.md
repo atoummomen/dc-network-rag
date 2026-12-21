@@ -197,3 +197,52 @@ after:  default via 172.17.0.1 dev eth0
 ```
 
 The script exits 1 at the install, before `ip route del`, and the default route is still there.
+
+## Review fixes, forward rule
+
+Resolved with option A. Full reasoning and rejected options B and C: `docs/notes/conflicts.md`. The PLAN.md Edge NAT subsection now states the same chain.
+
+Evidence: `scripts/verify.sh` line 8 sets `HOSTS=(web1 api1 db1 inet1)`, and lines 51-52 ping every destination from every source, so inet1 must reach the three fabric host addresses across edge1.
+
+Rendered forward chain (`topology/generated/edge1/nat.nft`), verbatim:
+
+```
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        ct state established,related accept
+        iifname "eth3" ip daddr 10.10.10.11 tcp dport 80 accept
+        iifname "eth3" ip daddr 10.0.0.0/8 icmp type echo-request accept
+        ip saddr 10.0.0.0/8 oifname "eth3" icmp type echo-request accept
+    }
+```
+
+The chain has four rules after `policy drop`. The earlier note said five. The template had four before this change too, so no rule was added.
+
+Gate output, verbatim:
+
+```
+$ make lint
+uv run ruff check .
+All checks passed!
+uv run ruff format --check .
+14 files already formatted
+uv run mypy
+Success: no issues found in 6 source files
+LINT_RC=0
+
+$ make test
+30 passed in 7.61s
+TEST_RC=0
+
+$ make gen && git diff --exit-code
+(before the commits) GEN_TREE_DIFF_RC=1: the nat.nft change was not yet committed
+(after the commits)  GEN_TREE_CLEAN
+
+$ sh -n topology/generated/*/setup.sh
+(no output: all ten scripts parse)
+
+$ nft -c -f nat.nft (postgres:16.9-alpine3.21 image, nftables=1.1.1-r0, NET_ADMIN only)
+nftables-1.1.1-r0 x86_64 {nftables} (GPL-2.0-or-later) [installed]
+NAT_NFT_CHECK_OK
+NFT_RC=0
+```
