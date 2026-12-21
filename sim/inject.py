@@ -92,7 +92,13 @@ def inject_fault(scenario: dict[str, Any], run_dir: Path) -> Iterator[dict[str, 
     def save(name: str, text: str) -> None:
         (run_dir / name).write_text(text)
 
+    def check_healthy(when: str) -> None:
+        if fault.healthy:
+            seen = fault.healthy(scenario)
+            record[f"healthy_{when}"] = {"ok": seen.observed, "line": seen.line}
+
     save(f"readback_pre_{node}.txt", before)
+    check_healthy("before")
     try:
         t0 = time.monotonic()
         record["injected_at"] = utc_now()
@@ -120,4 +126,5 @@ def inject_fault(scenario: dict[str, Any], run_dir: Path) -> Iterator[dict[str, 
             raise RestoreError(f"RESTORE FAILED: {node} may still be faulted: {err}") from err
         save(f"readback_post_{node}.txt", after)
         record["restored_at"] = utc_now()
+        check_healthy("after")
         save("injection.json", json.dumps(record, indent=2) + "\n")

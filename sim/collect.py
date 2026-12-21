@@ -102,6 +102,10 @@ def invalid_reasons(record: dict[str, Any], scenario_id: str, converged: bool) -
         reasons.append(f"symptom not observed: {record['symptom']}")
     elif scenario_id == "S01R" and not bfd_in_range(record["bfd_down_ms"]):
         reasons.append(f"BFD detection {record['bfd_down_ms']} ms is outside {BFD_RANGE_MS} ms")
+    for when in ("before", "after"):
+        seen = record.get(f"healthy_{when}")
+        if seen and not seen["ok"]:
+            reasons.append(f"not healthy {when} the fault: {seen['line']}")
     if not converged:
         reasons.append(f"fabric did not converge within {CONVERGE_TIMEOUT_S} s of the restore")
     return reasons
@@ -192,6 +196,7 @@ def run(scenario: dict[str, Any], run_id: str, run_dir: Path) -> dict[str, Any]:
         invalid_reasons=reasons,
         symptom=record["symptom"],
         bfd_down_ms=record["bfd_down_ms"],
+        healthy={k: record[k]["line"] for k in ("healthy_before", "healthy_after") if k in record},
         injected_at=record["injected_at"],
         restored_at=record["restored_at"],
         finished_at=finished_at,

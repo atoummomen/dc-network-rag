@@ -38,6 +38,7 @@ class Lab:
         self.mtu = {"eth1": "9500", "eth2": "9500"}
         self.rules = [(i + 2, r) for i, r in enumerate(BASE_RULES)]
         self.nat = True
+        self.nat_source = "192.0.2.1"
         self.symptoms = True  # False: the fault applies but nothing visible breaks
         self.broken_restore = False
         self.log: list[str] = []
@@ -56,8 +57,11 @@ class Lab:
 
     def answer(self, args: list[str], cmd: str) -> tuple[int, str]:
         down = self.symptoms
-        if args[1] == "run":  # ping_df: header 28 bytes; 1372 is treated as too big when down
-            ok = not (down and self.mtu["eth1"] == "1400" and args[-1] == "1372")
+        if "container:clab-dc-p0-inet1" in cmd:  # echo_src
+            src = "10.10.20.11" if down and not self.nat else self.nat_source
+            return 0, f"echo-request source: {src}\n"
+        if args[1] == "run":  # ping_df: 28 header bytes on top of the size
+            ok = not (down and int(args[-1]) + 28 > int(self.mtu["eth1"]))
             return (0 if ok else 1), f"ping -M do -s {args[-1]}: {'OK' if ok else 'FAIL'}\n"
         if " up" in cmd and "ip link set" in cmd:
             self.link_up = self.link_up or not self.broken_restore
@@ -98,8 +102,6 @@ class Lab:
             return 0, "chain postrouting {\n" + ("masquerade\n" if self.nat else "") + "}\n"
         elif " nc " in cmd:
             return (1 if down and len(self.rules) > 2 else 0), "nc result"
-        elif "203.0.113.10" in cmd:
-            return (1 if down and not self.nat else 0), "3 packets transmitted\n"
         return 0, ""
 
 
@@ -181,6 +183,22 @@ def test_invalid_fault_writes_no_ground_truth(lab: Lab, sid: str) -> None:
     assert manifest["status"] == "invalid_fault"
     assert "symptom not observed" in manifest["invalid_reasons"][0]
     assert not collect.TRUTH.exists()
+
+
+def test_nat_run_needs_the_translated_source_before_and_after(lab: Lab) -> None:
+    lab.nat_source = "10.9.9.9"
+    reasons = run.execute(scenario("S05"))["invalid_reasons"]
+    assert [r.split(":")[0] for r in reasons] == [
+        "not healthy before the fault",
+        "not healthy after the fault",
+    ]
+    assert not collect.TRUTH.exists()
+
+
+def test_mtu_symptom_needs_the_boundary_size_to_pass(lab: Lab) -> None:
+    lab.mtu = {"eth1": "1399", "eth2": "1399"}
+    seen = faults.FAULTS["mtu_mismatch"].symptom(scenario("S03"), 0.0)
+    assert not seen.observed  # 1372 fails too, so the fault is not the 1400 one
 
 
 def test_fault_missing_from_the_read_back_is_invalid() -> None:
