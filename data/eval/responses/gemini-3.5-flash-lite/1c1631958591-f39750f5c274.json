@@ -1,0 +1,29 @@
+{
+  "latency_s": 4.69,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"bgp_remote_as_mismatch\",\n  \"node\": \"leaf3\",\n  \"interface\": \"eth2\",\n  \"citations\": [\n    {\n      \"chunk_id\": \"frr_leaf3.log#0\",\n      \"quote\": \"2026/12/21 21:32:45 BGP: [PXVXG-TFNNT] %ADJCHANGE: neighbor 10.0.2.4(spine2) in vrf default Down Remote AS changed\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "EqMBCqABAVjVB3u0YDm/p1mY/GNbypVsi21DyKQz0YnYOYkahnsp8ahdNbu6E5KDBFR6GC3LcgJYs6/69FhRIzIuO5DzphKTGcUAYyy8Ny/4fYswADgY7qmiP5qu1LUGMnpEA4qaXVve1XpnJLF6zjwEyYRIREK8C294W6SH0BH+XYBWbEdrJ9Wf3bVbzAYXHRczEdR5ZBoFls6JWdtabYPx31ktHA=="
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797889558,
+    "id": "Ep4pa_LmDo2Bxs0Pur2DgAU",
+    "model": "gemini-3.5-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 147,
+      "prompt_tokens": 5382,
+      "total_tokens": 5529
+    }
+  }
+}

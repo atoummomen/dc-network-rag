@@ -1,0 +1,29 @@
+{
+  "latency_s": 84.42,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"link_failure\",\n  \"node\": \"leaf1\",\n  \"interface\": \"eth1\",\n  \"citations\": [\n    {\n      \"chunk_id\": \"during_interfaces_leaf1.txt#0\",\n      \"quote\": \"373: eth1@if372: <BROADCAST,MULTICAST> mtu 9500 qdisc noqueue state DOWN mode DEFAULT group default\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "Et0JCtoJAVjVB3shSu+he+NJVkd2+QoXD1+rVGumZgKjVqGXrARSNsDcbJTLshV1soEvhL8IWrnHUPrnpzQDQ/UF9CTOUnCVosVhgyw2m4QUqbInuxmZAbKwa1UvocNRsM65BKlD7Lya5iZIK9QlPulnLrRbBGtGAP9RM+F4wfxaBNrpNC0UfZDQLDgm8ctLqCjpwoSHXHfAyPbG5AZUrDifGz/24RNJ0+Wx8GyUFujeIHecLduPws2V+HauJbt+xb1rlJr6ZNE95mP35QxODG5aSqe/0oTN+5rvXc15+GK/+ZMsY5LUrH7vB8EON3xkY6xM62SGyZjoE3HTYhiH/Ey/er5Oj+28mwFcb6uvid0EoUky+Y9LISDPlY6aJVYQ2O5H8Im9ygc64o/9fMSl63Q7dvukejWabLkO7nlvrUpRv5PYsl9v+jON7DF+Td6majoev+agMQrzfZoTMoxk9tL5/RdjYMfBYTcbRW08PT/OQ0ZbOhEgW65O5Cne5dy43rCBadb6FXZ8MGDBrtZGMtFAS+e14ktFROgwijnU2lcMyC19XSRgHwLLCJygU3YQkJ1S2QJE5V2sapaI4BzuX/eMSFTk96Dnu3/iLKLEa0m41uHsoFJL6Z8ypK5ApxGIAEiGh92djutn4LU+geERsG6RtIzo7ZVKzcbt1TnfQnUjBHSWdU/LKv0fgfRM/2Pook2wozBAu439NWFe72Ib0n9UneTeKiyZkQZeP2ECDZfZvwt9FY80zNZbSkHwh6qpfgtpdmczf2c6HT470rjjPwfDSlH/2QFbI+MIvzLfjarv/QrLXI53ejn8Pp7jv7jvVHUOngAwPB/IWbmt14PGdd5mV9yBFimlpUWwFUilW462oGcZIuvRfoMLLfjtUWh7xnRd0rWftoW5dutL3hi6WZPiRhxuY+ddM0mh4SDjMl858IX7CYA6pEOsVn7IZrFi0yLgJnaU7k3wOeuA4z0o7AvZAqI23/4U1y1wHNz3WBrbY1WzpKs/VglTNhJ3A05x7PYb+NgPFXCBhfEnJ24R1Hb3tuTN6dxMw8oHKCuIWuh0UvjqBGTLHZh2e6nC+Qd5gb4YYyFr8AHU290kYAZR6fedUPgaofgAzJIHjBIEhSxKEtmNvjofgG99vfriUhiE6pUJevNiSyhckm+odxfykHk/RWGIUjVycmDE9H9zFPMkRfLBAZfpMVI/cUtC2g20Qt7e13sDkciJhabBn/XyR1OI5hwMddvOQ3YY5gUbQM6450Kqy/fPG9AGW8o3CL+/EMf5JybX443ITtP7tjMuywnS2E6WdrL6HRHcXq/I1t9WCKtkj435E2/JRB7TaxY0NqzBruDphKi4T+WiXED+k6zkvWnza6W1Ba7V57dy76Y/3WuFB4YKZ0MFyX1iyMKsoK57DV/7r/ZNcF88k7OJwObHUGpHKUPp5xoJW0du3d9bmS3bzQsYezWQsgAcQ46J+IK92N0mVlRe7pLlCGod737L55n0pGJnCdJTT16G2DN1KlEUlcpJlKsqn3OXggrzCAu3C7ol7m5w3YcCZW2l90Pe3Znm3NS+k/irfsDYxNivVAUzVfZma0h69cuj/dRuTbg/Iemy5QSZGoe0ftJ7Xh4QnPv+APGHlYiK0LlVLzqffUx1FMkkl77WdP8sX06j"
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797889643,
+    "id": "F54pa7viK-3yvdIP562JsAM",
+    "model": "gemini-3.8-flash",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 120,
+      "prompt_tokens": 5234,
+      "total_tokens": 5714
+    }
+  }
+}

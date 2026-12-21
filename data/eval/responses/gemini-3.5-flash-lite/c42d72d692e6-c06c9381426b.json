@@ -1,0 +1,29 @@
+{
+  "latency_s": 1.11,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"nat_missing\",\n  \"node\": \"edge1\",\n  \"interface\": null,\n  \"citations\": [\n    {\n      \"chunk_id\": \"during_nft_edge1.txt#0\",\n      \"quote\": \"2026-12-21T21:34:06Z edge1 nft oifname \\\"eth3\\\" ip saddr 10.0.0.0/8 masquerade: present -> absent\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "EqMBCqABAVjVB3sD7e19GWvVgKc6gvMs1P8ZmARjU6u9rfvQHsgEOpOep6P09rxWJ7FQ9vLVxRQYRzEp3eEzb1Ow4l1FgUeHkdtEACye2VPw3/4Wi6pR/BlzEMdDe+6eZ5WdDAC7ISiSUOMcc56f6ZKsyjHdfBuM87YsZtPuQKXWstu0G93dEAenjL3LgJbq5niD709eB3R5J8OmK+wj8TAIFm5ASA=="
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797889566,
+    "id": "HZ4pa-j1CKG6vdIP24CC-AY",
+    "model": "gemini-3.5-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 131,
+      "prompt_tokens": 3211,
+      "total_tokens": 3342
+    }
+  }
+}

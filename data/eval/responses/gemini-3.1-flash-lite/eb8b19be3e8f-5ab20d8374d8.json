@@ -1,0 +1,29 @@
+{
+  "latency_s": 1.05,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"mtu_mismatch\",\n  \"node\": \"leaf1\",\n  \"interface\": \"eth1,eth2\",\n  \"citations\": [\n    {\n      \"chunk_id\": \"during_interfaces_leaf1.txt#0\",\n      \"quote\": \"373: eth1@if372: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1400 qdisc noqueue state UP mode DEFAULT group default\"\n    },\n    {\n      \"chunk_id\": \"during_interfaces_leaf1.txt#0\",\n      \"quote\": \"375: eth2@if374: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1400 qdisc noqueue state UP\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "ErcBCrQBAVjVB3vv2xOqh3Z1KlgUbpwWZG3K1cI/jMGr52idaeXJAGIB2FVK7OGv3Np2PM1RYheAjWM73PCZgkagM5vLpFdcikNCjcHl9cMfi/sr4nCSsTyFxiEnwZ1yxBuR7dChmaXGKCSYlkJb7fJ0mskiH6CDu7s8QCjfRJ3rNc2J6PEQmYeP6hKkxU7PgDKo+ilT0MCh6SOreayxIw8FF1sCo8Qwl89gA3afWqHY+cbwXUZAG7Ar"
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797889404,
+    "id": "e50pa8PrL7yNkdUPke69gAM",
+    "model": "gemini-3.1-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 205,
+      "prompt_tokens": 3862,
+      "total_tokens": 4067
+    }
+  }
+}

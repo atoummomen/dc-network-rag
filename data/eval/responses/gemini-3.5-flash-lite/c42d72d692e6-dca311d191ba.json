@@ -1,0 +1,29 @@
+{
+  "latency_s": 0.91,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"nat_missing\",\n  \"node\": \"edge1\",\n  \"interface\": null,\n  \"citations\": [\n    {\n      \"chunk_id\": \"during_nft_edge1.txt#0\",\n      \"quote\": \"device edge1, during, nft list ruleset\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "EqMBCqABAVjVB3uactGqRQAOp6v/nMIIsq6qpPIqRCbdx0So8WSqPvdN4wOKEYLrGR2IPcpnlM4k1MeR3Ug9AVW2WsQ4JWRIOSwPuGVacBLoVk3FEzpHQ3Zxx5mLd2gMFIKx7ije84izEj0PzMeErfF+wjsxDQIv54ioLWN+7dsgHpGgkcbphtPAiuV/aECbUfZrdpvYvTZGyqz2fbWGEzdP8btN8Q=="
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797889408,
+    "id": "gJ0pa5cG46C90g_0_f_wDA",
+    "model": "gemini-3.5-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 91,
+      "prompt_tokens": 3159,
+      "total_tokens": 3250
+    }
+  }
+}

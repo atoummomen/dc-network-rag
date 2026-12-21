@@ -1,0 +1,29 @@
+{
+  "latency_s": 6.25,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"abstain\",\n  \"fault_type\": null,\n  \"node\": null,\n  \"interface\": null,\n  \"citations\": []\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "EqQBCqEBAVjVB3s7R90qgPGjixAH4IqvtbJxPR7WfkA173VI2ZnezLlciACQOeCr+5LdqKWw8Q9QNqIhTB4RcIPK2pSGlpdXXHGK/xeQkyDnHJRo3VfGBki7c4BigawgNhnNYU7tCHO0opdQXQJPOtlM8xxwKin+4Hr2GG15mRlojzU9V0Uv5S7Ppa+kaPNT0s8j3tsySQmcAVzLm5oUjoHDS9A0o7A="
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797889585,
+    "id": "K54pa9b0NomKvdIP9NfK2Ak",
+    "model": "gemini-3.5-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 41,
+      "prompt_tokens": 4082,
+      "total_tokens": 4123
+    }
+  }
+}

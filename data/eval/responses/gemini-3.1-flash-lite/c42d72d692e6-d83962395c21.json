@@ -1,0 +1,29 @@
+{
+  "latency_s": 1.14,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"nat_missing\",\n  \"node\": \"edge1\",\n  \"interface\": null,\n  \"citations\": [\n    {\n      \"chunk_id\": \"during_nft_edge1.txt#0\",\n      \"quote\": \"chain postrouting {\\n\\t\\ttype nat hook postrouting priority srcnat; policy accept;\\n\\t}\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "ErYBCrMBAVjVB3s9kh6KmkA5y/IDWeEAROp5tY4VxgTUwvOKbRygyQhMTVHwformhIF0tnY28HgJ0GtOAQTXAboiX4bQuIuB1RqrU+ZRfDEv3BaC8ZPGUnjiFQ2bdaJ6cTcnQydjsRDr0qiftgtC3wnU5rfaZGw7I0AZp5s3wEPVz4hHJzrPGxR/aE80z+SJjZinUmwyQckVT84i7T6NaQ1Nuo7UDgaRza6qBWmOMkloQfKheoVXtV4="
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797889407,
+    "id": "fp0pa8bVC5jvkdUPtOOxoAk",
+    "model": "gemini-3.1-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 106,
+      "prompt_tokens": 3159,
+      "total_tokens": 3265
+    }
+  }
+}

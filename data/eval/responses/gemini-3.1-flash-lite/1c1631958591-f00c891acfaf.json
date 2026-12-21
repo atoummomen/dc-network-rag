@@ -1,0 +1,29 @@
+{
+  "latency_s": 1.72,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"bgp_remote_as_mismatch\",\n  \"node\": \"leaf3\",\n  \"interface\": \"eth2\",\n  \"citations\": [\n    {\n      \"chunk_id\": \"frr_leaf3.log#0\",\n      \"quote\": \"neighbor 10.0.2.4(spine2) in vrf default Down Remote AS changed\"\n    },\n    {\n      \"chunk_id\": \"during_config_leaf3.txt#0\",\n      \"quote\": \"neighbor 10.0.2.4 remote-as 65009\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "ErcBCrQBAVjVB3ubjOF5ul4WVRAlgri319yXoagE5e4vIZUu4Rl5GGEU4SJ0y2lJBzpgBuKrO1PfhybUgBmRNtQFiJFb2uTHDi6+KRFq4rJJhDb/JS78S2l/GcIAVx+dennlbDYe+LzzavkFNU8LYkOhRLwmvXBXPqqD4DRCymmSEDmfBEfuqrEfeNF0lcMmhauKL7dgbiIPzaTzSjPGlnFKAkxTvkxymbZMgJQTE+woTrPPTB5i4Ef4"
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797889555,
+    "id": "Ep4pa76gHIPr7M8PvrzBwQg",
+    "model": "gemini-3.1-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 161,
+      "prompt_tokens": 5382,
+      "total_tokens": 5543
+    }
+  }
+}

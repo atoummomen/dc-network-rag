@@ -1,0 +1,29 @@
+{
+  "latency_s": 1.09,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"firewall_drop\",\n  \"node\": \"db1\",\n  \"interface\": null,\n  \"citations\": [\n    {\n      \"chunk_id\": \"during_nft_db1.txt#0\",\n      \"quote\": \"tcp dport 5432 drop\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "ErcBCrQBAVjVB3vdOgFVydJIPenElvf1/3thzJvIuGr+gJrB6LnyQziN5+/+cuY/I1LEF941ELF2Otk82KHO6DFuIjbpfSx3yFbOkDCqv49ZKVRVgrjPaavbXZb9Nd6JET3o6cdOy9gRPL08oOUW1EBzImHPEleVQZP5g7GkM3s9GbEZQiXmt+GwMSRel/e+vU2llWgeBg34JzWrSpOV9sq5sXXvSD8vNDZ5FCF9o6HVERCLq1b/G3jP"
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797889405,
+    "id": "fJ0pa_DKOd6wvdIPka_QwAk",
+    "model": "gemini-3.1-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 91,
+      "prompt_tokens": 3048,
+      "total_tokens": 3139
+    }
+  }
+}
