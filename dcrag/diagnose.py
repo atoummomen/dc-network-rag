@@ -82,9 +82,15 @@ def incident_chunks(incident: str) -> list[Chunk]:
 
 
 def retrieve(chunks: list[Chunk], question: str, events: list[Event]) -> list[Chunk]:
-    """BM25 with the question and the change events as the query."""
+    """The best chunk for each change event, from the file it was seen in, then BM25 to fill up."""
+    found = []
+    for event in events:
+        same_file = [c for c in chunks if c["source_file"] == event.source_file]
+        found += sparse.rank(str(event), same_file, 1)
     query = " ".join([question, *map(str, events)])
-    return sparse.rank(query, chunks, CONTEXT_CHUNKS)
+    found += sparse.rank(query, chunks, CONTEXT_CHUNKS)
+    unique = {c["chunk_id"]: c for c in found}
+    return list(unique.values())[: max(CONTEXT_CHUNKS, len({e.source_file for e in events}))]
 
 
 def request(model: str, question: str, events: list[Event], chunks: list[Chunk]) -> dict[str, Any]:
