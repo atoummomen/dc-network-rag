@@ -1,7 +1,8 @@
 """Score the rule baseline and the LLM on a frozen set.
 
 dev: compare the candidate models and print the best one. test: score the selected model once.
-Labels are read only after every incident has its answer. Usage: python -m evaluation.diagnose dev|test
+Labels are read only after every incident has its answer. replay: rebuild both tables from the saved
+responses, without a key. Usage: python -m evaluation.diagnose dev|test|replay
 """
 
 import json
@@ -12,14 +13,16 @@ from dataclasses import dataclass
 from statistics import median
 from typing import Any
 
-from dcrag.config import CORPUS, LLM_CANDIDATES, LLM_MODEL
+from dcrag.config import CORPUS, LLM_CANDIDATES, LLM_MODEL, ROOT
 from dcrag.diagnose import Answer, diagnose
 from dcrag.events import change_events
-from dcrag.llm import Gemini, LLMError, QuotaError
+from dcrag.llm import Client, Gemini, LLMError, QuotaError, Replay
 from dcrag.rules import diagnose_by_rules
 from evaluation.freeze import LABELS
 
 Label = dict[str, Any]
+NOTES = ROOT / "docs" / "notes" / "p4.md"
+HEADER_CELLS = 10  # "|" characters in a row of the result table
 
 
 @dataclass(frozen=True)
@@ -123,19 +126,10 @@ def details(answers: dict[str, Answer], labels: dict[str, Label]) -> str:
     return "\n".join(lines)
 
 
-def main(argv: list[str]) -> int:
-    name = argv[1]
+def evaluate(name: str, client: Client, models: tuple[str, ...]) -> dict[str, str]:
+    """Print the answers and the table of one set. Returns the table row of each method."""
     # Only the set of each incident is used here. The answers are read after the predictions.
     incidents = [i for i, w in json.loads(LABELS.read_text()).items() if w["set"] == name]
-    if name == "test" and not LLM_MODEL:
-        print("no model is selected yet: set LLM_MODEL after make eval-dev")
-        return 2
-    client = Gemini()
-    models = LLM_CANDIDATES if name == "dev" else (LLM_MODEL,)
-    missing = set(models) - client.models()
-    if missing:
-        print(f"not offered by the endpoint: {sorted(missing)}")
-        return 1
     runs = {"rules": {i: Answer(diagnose_by_rules(change_events(CORPUS / i))) for i in incidents}}
 
     def run_model(model: str) -> dict[str, Answer]:
@@ -145,19 +139,49 @@ def main(argv: list[str]) -> int:
         for model, answers in zip(models, pool.map(run_model, models), strict=True):
             if len(answers) == len(incidents):
                 runs[model] = answers
-    if len(runs) == 1:
-        print("no model completed the set, so nothing is scored")
-        return 1
 
     labels = json.loads(LABELS.read_text())
     reports = {n: score(answers, labels) for n, answers in runs.items()}
+    rows = {n: report.row(n, uses_llm=n != "rules") for n, report in reports.items()}
     for n, answers in runs.items():
         print(f"{n}\n{details(answers, labels)}\n")
-    print(f"{name} set, {len(incidents)} incidents\n\n{HEADER}")
-    for n, report in reports.items():
-        print(report.row(n, uses_llm=n != "rules"))
-    if name == "dev":
-        print(f"\nselected: {min(set(runs) - {'rules'}, key=lambda m: ranking(reports[m]))}")
+    print(f"{name} set, {len(incidents)} incidents\n\n{HEADER}\n" + "\n".join(rows.values()))
+    if len(models) > 1 and len(runs) > 1:
+        print(f"\nbest model: {min(set(runs) - {'rules'}, key=lambda m: ranking(reports[m]))}")
+    return rows
+
+
+def replay() -> int:
+    """Rebuild both tables from the saved responses and compare them with docs/notes/p4.md."""
+    rebuilt = set(evaluate("dev", Replay(), LLM_CANDIDATES).values())
+    print()
+    rebuilt |= set(evaluate("test", Replay(), (LLM_MODEL,)).values())
+    reported = {ln for ln in NOTES.read_text().splitlines() if ln.count("|") == HEADER_CELLS}
+    reported -= set(HEADER.splitlines())
+    if rebuilt != reported:
+        print("\nREPLAY DIFFERS from docs/notes/p4.md:")
+        print("\n".join(f"  {row}" for row in sorted(rebuilt ^ reported)))
+        return 1
+    print(f"\nREPLAY OK: all {len(rebuilt)} rows equal docs/notes/p4.md")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    name = argv[1]
+    if name == "replay":
+        return replay()
+    if name == "test" and not LLM_MODEL:
+        print("no model is selected yet: set LLM_MODEL after make eval-dev")
+        return 2
+    client = Gemini()
+    models = LLM_CANDIDATES if name == "dev" else (LLM_MODEL,)
+    missing = set(models) - client.models()
+    if missing:
+        print(f"not offered by the endpoint: {sorted(missing)}")
+        return 1
+    if len(evaluate(name, client, models)) == 1:
+        print("no model completed the set, so only the rules are scored")
+        return 1
     return 0
 
 

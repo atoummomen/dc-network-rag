@@ -2,7 +2,7 @@ LAB := dc-p0
 CLAB := topology/generated/$(LAB).clab.yml
 QDRANT := qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23
 
-.PHONY: gen up down verify recovery test lint s01 s02 s03 s04 s05 s01r run-all run-test qdrant ingest index eval freeze eval-dev eval-test ask
+.PHONY: gen up down verify recovery test lint s01 s02 s03 s04 s05 s01r run-all run-test qdrant ingest index eval freeze eval-dev eval-test replay ask
 
 gen:
 	uv run python topology/generate.py
@@ -67,6 +67,10 @@ freeze:
 # Compare the candidate models on the dev set, or score the selected one on the test set.
 eval-dev eval-test:
 	uv run python -m evaluation.diagnose $(@:eval-%=%)
+
+# Rebuild the P4 tables from the committed evidence and responses. No key, lab or network.
+replay:
+	uv run python -m evaluation.diagnose replay
 
 # make ask INCIDENT=<id> Q="What is the root cause?"
 ask:

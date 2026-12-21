@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import time
+from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
@@ -28,6 +29,29 @@ class Client(Protocol):
         ...
 
 
+def _cache_path(body: dict[str, Any], incident: str) -> Path:
+    """The file of this exact request: any change to the prompt gives another name."""
+    key = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:12]
+    return RESPONSES / str(body["model"]) / f"{incident}-{key}.json"
+
+
+def _read(path: Path) -> dict[str, Any]:
+    saved = json.loads(path.read_text())
+    choices = saved["response"].get("choices") or [{}]  # a blocked reply has none
+    content = choices[0].get("message", {}).get("content") or ""
+    return {"content": content, "latency_s": saved["latency_s"]}
+
+
+class Replay:
+    """Answers from saved responses only. Needs no key and never opens a connection."""
+
+    def complete(self, body: dict[str, Any], incident: str) -> dict[str, Any]:
+        path = _cache_path(body, incident)
+        if not path.exists():
+            raise LLMError(f"no saved response for incident {incident}")
+        return _read(path)
+
+
 class Gemini:
     def __init__(self) -> None:
         env = read_env()
@@ -43,18 +67,14 @@ class Gemini:
 
     def complete(self, body: dict[str, Any], incident: str) -> dict[str, Any]:
         """Answer from the cache when this exact request was completed before."""
-        key = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:12]
-        path = RESPONSES / body["model"] / f"{incident}-{key}.json"
+        path = _cache_path(body, incident)
         if not path.exists():
             response = self._send("POST", "chat/completions", body)
             latency = round(response.elapsed.total_seconds(), 2)  # the attempt that worked
             saved = {"latency_s": latency, "response": response.json()}
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(saved, indent=2) + "\n")
-        saved = json.loads(path.read_text())
-        choices = saved["response"].get("choices") or [{}]  # a blocked reply has none
-        content = choices[0].get("message", {}).get("content") or ""
-        return {"content": content, "latency_s": saved["latency_s"]}
+        return _read(path)
 
     def _send(self, method: str, url: str, body: dict[str, Any] | None) -> httpx.Response:
         for attempt in range(RETRIES):

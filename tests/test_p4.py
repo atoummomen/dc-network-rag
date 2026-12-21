@@ -347,3 +347,18 @@ def test_an_overloaded_model_is_left_incomplete() -> None:
         return Answer(ABSTAIN)
 
     assert list(answer_all("m", ["a", "b", "c"], ask)) == ["a"]
+
+
+def test_replay_reads_saved_responses_and_never_connects(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(llm, "RESPONSES", tmp_path)
+    body = {"model": "m", "messages": []}
+    with pytest.raises(llm.LLMError, match="no saved response"):
+        llm.Replay().complete(body, "inc")
+    path = llm._cache_path(body, "inc")
+    path.parent.mkdir()
+    path.write_text('{"latency_s": 2, "response": {"choices": [{"message": {"content": "x"}}]}}')
+    assert llm.Replay().complete(body, "inc") == {"content": "x", "latency_s": 2}
+    with pytest.raises(llm.LLMError):  # another prompt is another request
+        llm.Replay().complete({**body, "messages": ["changed"]}, "inc")
