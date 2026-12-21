@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sim import collect, ground_truth
-from sim.inject import load_scenario
+from sim.inject import ScenarioError, load_scenario
 
 
 class Interrupted(SystemExit):
@@ -24,7 +24,11 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print("usage: python -m sim.run <scenario.yaml>", file=sys.stderr)
         return 2
-    scenario = load_scenario(Path(argv[1]))
+    try:
+        scenario = load_scenario(Path(argv[1]))
+    except (ScenarioError, OSError) as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
     signal.signal(signal.SIGTERM, _on_term)
     run_id = f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{scenario['scenario_id']}"
     run_dir = collect.ROOT / "data" / "runs" / run_id

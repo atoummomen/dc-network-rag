@@ -1,7 +1,7 @@
 """Write data/ground_truth/<run_id>.json from a scenario and its finished run manifest.
 
 Schema: docs/PLAN.md, "P1b: fault catalog and ground-truth schema". Called only by the runner,
-after the collector has finished. Nothing in sim/ or dcrag reads these files.
+after the collector has finished. No other code reads these files.
 """
 
 import json

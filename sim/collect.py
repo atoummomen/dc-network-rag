@@ -32,6 +32,14 @@ def _exec(node: str, *cmd: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _rel(path: Path) -> str:
+    """Repo-relative path for the manifest; the path as given when it lies outside the repo."""
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
 def _vtysh(node: str, command: str) -> str:
     proc = _exec(node, "vtysh", "-c", command)
     return proc.stdout if proc.returncode == 0 else f"ERROR rc={proc.returncode}: {proc.stderr}"
@@ -43,7 +51,7 @@ def snapshot(run_dir: Path, tag: str) -> dict[str, str]:
 
     def save(name: str, text: str) -> None:
         (run_dir / name).write_text(text)
-        written[name] = str((run_dir / name).relative_to(ROOT))
+        written[name] = _rel(run_dir / name)
 
     for r in ROUTERS:
         save(f"{tag}_bgp_{r}.json", _vtysh(r, "show bgp ipv4 unicast summary json"))
@@ -131,19 +139,19 @@ def run(scenario: dict[str, Any], run_id: str, run_dir: Path) -> dict[str, Any]:
         time.sleep(5)
         artifacts.update(snapshot(run_dir, "during"))
     restored_at = json.loads((run_dir / "injection.json").read_text())["restored_at"]
-    artifacts["injection.json"] = str((run_dir / "injection.json").relative_to(ROOT))
+    artifacts["injection.json"] = _rel(run_dir / "injection.json")
 
     converged, converged_after = wait_converged()
     _exec(SRC, "pkill", "-INT", "ping")
     time.sleep(1)
     ping_log = _exec(SRC, "cat", PING_LOG).stdout
     (run_dir / "ping_during_fault.txt").write_text(ping_log)
-    artifacts["ping_during_fault.txt"] = str((run_dir / "ping_during_fault.txt").relative_to(ROOT))
+    artifacts["ping_during_fault.txt"] = _rel(run_dir / "ping_during_fault.txt")
     artifacts.update(snapshot(run_dir, "post"))
 
     finished_at = utc_now()
     (run_dir / "inet1_requests.log").write_text(requests_slice(started_at, finished_at))
-    artifacts["inet1_requests.log"] = str((run_dir / "inet1_requests.log").relative_to(ROOT))
+    artifacts["inet1_requests.log"] = _rel(run_dir / "inet1_requests.log")
 
     manifest: dict[str, Any] = {
         "run_id": run_id,
