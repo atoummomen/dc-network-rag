@@ -1,5 +1,6 @@
-# Runtime output (collected logs, snapshots); never committed
-data/
+# Runtime output (collected logs, snapshots); never committed. The gold questions are.
+data/*
+!data/eval/
 # Secrets
 .env
 # Python and tool caches

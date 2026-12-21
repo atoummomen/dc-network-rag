@@ -1,0 +1,20 @@
+{"id": "Q01", "question": "Which leaf1 interface was administratively down during the incident?", "incident_id": "4e6c260e1da2", "device": "leaf1", "source_file": "during_interfaces_leaf1.txt"}
+{"id": "Q02", "question": "When did leaf1 log that its BGP neighbor spine1 went down, and what reason did it give?", "incident_id": "4e6c260e1da2", "device": "leaf1", "source_file": "frr_leaf1.log"}
+{"id": "Q03", "question": "What was the status of leaf1's BFD session to 10.0.1.0 during the incident?", "incident_id": "4e6c260e1da2", "device": "leaf1", "source_file": "during_bfd_leaf1.json"}
+{"id": "Q04", "question": "Did spine1 lose carrier on eth1 during the incident?", "incident_id": "4e6c260e1da2", "device": "spine1", "source_file": "during_interfaces_spine1.txt"}
+{"id": "Q05", "question": "Which remote AS was leaf3 configured to expect from neighbor 10.0.2.4 during the incident?", "incident_id": "37bb47a72db7", "device": "leaf3", "source_file": "during_config_leaf3.txt"}
+{"id": "Q06", "question": "What state was leaf3's BGP session to spine2 in during the incident?", "incident_id": "37bb47a72db7", "device": "leaf3", "source_file": "during_bgp_leaf3.json"}
+{"id": "Q07", "question": "Which OPEN message error did leaf3 send to neighbor 10.0.2.4?", "incident_id": "37bb47a72db7", "device": "leaf3", "source_file": "frr_leaf3.log"}
+{"id": "Q08", "question": "Why did spine2 log that its neighbor leaf3 went down?", "incident_id": "37bb47a72db7", "device": "spine2", "source_file": "frr_spine2.log"}
+{"id": "Q09", "question": "What MTU did leaf1 have on its uplinks during the incident?", "incident_id": "d4e7a4e09e11", "device": "leaf1", "source_file": "during_interfaces_leaf1.txt"}
+{"id": "Q10", "question": "What was the MTU of leaf1 eth1 before the incident?", "incident_id": "d4e7a4e09e11", "device": "leaf1", "source_file": "pre_interfaces_leaf1.txt"}
+{"id": "Q11", "question": "What MTU did spine2 have on its link to leaf1 during the incident?", "incident_id": "d4e7a4e09e11", "device": "spine2", "source_file": "during_interfaces_spine2.txt"}
+{"id": "Q12", "question": "Which firewall rule came first in db1's input chain during the incident?", "incident_id": "e67cf86bdbe7", "device": "db1", "source_file": "during_nft_db1.txt"}
+{"id": "Q13", "question": "Which source address could reach PostgreSQL port 5432 on db1 before the incident?", "incident_id": "e67cf86bdbe7", "device": "db1", "source_file": "pre_nft_db1.txt"}
+{"id": "Q14", "question": "When did HTTP requests from inet1 start to fail?", "incident_id": "e67cf86bdbe7", "device": "inet1", "source_file": "inet1_requests.log"}
+{"id": "Q15", "question": "Was a masquerade rule present in edge1's postrouting chain during the incident?", "incident_id": "663f5c3b7e1d", "device": "edge1", "source_file": "during_nft_edge1.txt"}
+{"id": "Q16", "question": "Which source range did edge1 masquerade towards the outside before the incident?", "incident_id": "663f5c3b7e1d", "device": "edge1", "source_file": "pre_nft_edge1.txt"}
+{"id": "Q17", "question": "Was source NAT back on edge1 after the incident?", "incident_id": "663f5c3b7e1d", "device": "edge1", "source_file": "post_nft_edge1.txt"}
+{"id": "Q18", "question": "Which spine1 interface was administratively down during the incident?", "incident_id": "0c27860ed04d", "device": "spine1", "source_file": "during_interfaces_spine1.txt"}
+{"id": "Q19", "question": "What diagnostic did leaf1's BFD session to spine1 report during the incident?", "incident_id": "0c27860ed04d", "device": "leaf1", "source_file": "during_bfd_leaf1.json"}
+{"id": "Q20", "question": "Which leaf1 interface had no carrier during the incident?", "incident_id": "0c27860ed04d", "device": "leaf1", "source_file": "during_interfaces_leaf1.txt"}
