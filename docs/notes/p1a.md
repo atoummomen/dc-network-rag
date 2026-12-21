@@ -246,3 +246,13 @@ nftables-1.1.1-r0 x86_64 {nftables} (GPL-2.0-or-later) [installed]
 NAT_NFT_CHECK_OK
 NFT_RC=0
 ```
+
+## Live gate result (owner run)
+
+The owner deployed the lab on 2026-12-21: `containerlab deploy` at 22:57:03, setup finished at 22:58:39. The owner ran the commands from `docs/notes/blocker.md`, and the lab was left running.
+
+- `make verify`: VERIFY OK. BGP 8/8, BFD 8/8, all ECMP checks show 2 paths, and all 15 host-to-host and host-to-inet1 checks PASS.
+- inet1 through edge1: `curl http://192.0.2.1/api/items` returned three rows (switch 12, cable 300, rack 4).
+- Firewall, web1 to db1 port 5432: "Operation timed out" (blocked, as required).
+- Firewall, api1 to db1 port 5432: "open" (allowed, as required).
+- inet1 request loop: `requests.log` shows HTTP 200 on consecutive seconds.
