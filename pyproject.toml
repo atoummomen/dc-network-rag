@@ -12,7 +12,7 @@ line-length = 100
 
 [tool.mypy]
 strict = true
-files = ["tests"]
+files = ["topology", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

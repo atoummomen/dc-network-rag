@@ -1,0 +1,78 @@
+"""Render topology/generated/ from topology/topology.yaml and topology/templates/."""
+
+from pathlib import Path
+from typing import Any
+
+import jinja2
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+TOPO_FILE = ROOT / "topology" / "topology.yaml"
+TEMPLATES = ROOT / "topology" / "templates"
+OUT = ROOT / "topology" / "generated"
+
+
+def build(topo: dict[str, Any]) -> dict[str, Any]:
+    """Assign eth<N> per node in link order and collect per-node and per-link facts."""
+    names = [*topo["routers"], *topo["hosts"]]
+    ifaces: dict[str, list[dict[str, str]]] = {n: [] for n in names}
+    links: list[dict[str, str]] = []
+    for link in topo["links"]:
+        a, b = link["a"], link["b"]
+        a_if = f"eth{len(ifaces[a]) + 1}"
+        b_if = f"eth{len(ifaces[b]) + 1}"
+        ifaces[a].append({"name": a_if, "ip": link.get("a_ip", ""), "peer": b})
+        ifaces[b].append({"name": b_if, "ip": link.get("b_ip", ""), "peer": a})
+        links.append({"a": a, "a_if": a_if, "b": b, "b_if": b_if})
+
+    routers = [{"name": n, **spec, "ifaces": ifaces[n]} for n, spec in topo["routers"].items()]
+    hosts = [
+        {
+            "name": n,
+            "ip": spec.get("ip") or ifaces[n][0]["ip"],  # inet1 takes its address from its link
+            "gateway": spec["gateway"],
+            "loopback": spec.get("loopback", ""),
+        }
+        for n, spec in topo["hosts"].items()
+    ]
+    return {
+        "lab": topo["lab"],
+        "images": topo["images"],
+        "routers": routers,
+        "hosts": hosts,
+        "links": links,
+    }
+
+
+def render(topo: dict[str, Any]) -> dict[Path, str]:
+    """Return {path: content} for every generated file. Pure: no writes."""
+    model = build(topo)
+    env = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(TEMPLATES),
+        undefined=jinja2.StrictUndefined,
+        trim_blocks=True,
+        lstrip_blocks=True,
+        keep_trailing_newline=True,
+    )
+    files: dict[Path, str] = {
+        OUT / f"{model['lab']}.clab.yml": env.get_template("clab.yml.j2").render(**model),
+    }
+    for r in model["routers"]:
+        d = OUT / r["name"]
+        files[d / "frr.conf"] = env.get_template("frr.conf.j2").render(r=r)
+        files[d / "daemons"] = env.get_template("daemons.j2").render()
+        files[d / "setup.sh"] = env.get_template("setup-router.sh.j2").render(r=r)
+    for h in model["hosts"]:
+        files[OUT / h["name"] / "setup.sh"] = env.get_template("setup-host.sh.j2").render(h=h)
+    return files
+
+
+def main() -> None:
+    topo: dict[str, Any] = yaml.safe_load(TOPO_FILE.read_text())
+    for path, text in render(topo).items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
+if __name__ == "__main__":
+    main()
