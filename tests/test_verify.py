@@ -66,3 +66,12 @@ def test_verify_waits_for_convergence_then_passes(tmp_path: Path) -> None:
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "VERIFY OK" in proc.stdout
     assert elapsed >= 2, elapsed
+
+
+@needs_jq
+def test_verify_fails_at_deadline_when_link_never_converges(tmp_path: Path) -> None:
+    proc, elapsed = run_verify(tmp_path, converge_after=-1, deadline=3)
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "VERIFY FAILED" in proc.stdout
+    assert any(line.startswith("FAIL  ") for line in proc.stdout.splitlines())
+    assert elapsed >= 3, elapsed
