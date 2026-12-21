@@ -127,6 +127,9 @@ def main(argv: list[str]) -> int:
     name = argv[1]
     # Only the set of each incident is used here. The answers are read after the predictions.
     incidents = [i for i, w in json.loads(LABELS.read_text()).items() if w["set"] == name]
+    if name == "test" and not LLM_MODEL:
+        print("no model is selected yet: set LLM_MODEL after make eval-dev")
+        return 2
     client = Gemini()
     models = LLM_CANDIDATES if name == "dev" else (LLM_MODEL,)
     missing = set(models) - client.models()

@@ -25,6 +25,9 @@ def main(argv: list[str]) -> int:
     if incident not in known:
         print(f"unknown incident {incident!r}. Known: {', '.join(known)}", file=sys.stderr)
         return 2
+    if not LLM_MODEL:
+        print("no model is selected yet: set LLM_MODEL after make eval-dev", file=sys.stderr)
+        return 2
     question = " ".join(argv[2:]).strip() or QUESTION
     try:
         print(show(diagnose(Gemini(), LLM_MODEL, incident, question)))
