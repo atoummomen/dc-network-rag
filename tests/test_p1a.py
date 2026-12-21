@@ -123,3 +123,38 @@ def test_edge_wait_timeout_exits_nonzero() -> None:
     setup = text_of("edge1/setup.sh")
     assert "has no 192.0.2.1/30 after 60 s" in setup
     assert "exit 1" in setup[setup.index("has no 192.0.2.1/30") :]
+
+
+def forward_rules() -> list[str]:
+    """Rule lines of edge1's forward chain, after the policy line and before the closing brace."""
+    lines = text_of("edge1/nat.nft").splitlines()
+    start = next(i for i, ln in enumerate(lines) if "policy drop" in ln)
+    rules = []
+    for ln in lines[start + 1 :]:
+        if ln.strip() == "}":
+            break
+        rules.append(ln.strip())
+    return rules
+
+
+def test_edge_forward_wan_icmp_is_scoped() -> None:
+    rules = forward_rules()
+    wan = "eth3"
+    assert f'iifname "{wan}" ip daddr 10.0.0.0/8 icmp type echo-request accept' in rules
+    assert f'ip saddr 10.0.0.0/8 oifname "{wan}" icmp type echo-request accept' in rules
+
+
+def test_edge_forward_has_no_all_protocol_rule() -> None:
+    for rule in forward_rules():
+        if "ip saddr 10.0.0.0/8 oifname" in rule:
+            assert "icmp type echo-request" in rule, rule
+
+
+def test_edge_forward_chain_is_exactly_four_rules() -> None:
+    wan = "eth3"
+    assert forward_rules() == [
+        "ct state established,related accept",
+        f'iifname "{wan}" ip daddr 10.10.10.11 tcp dport 80 accept',
+        f'iifname "{wan}" ip daddr 10.0.0.0/8 icmp type echo-request accept',
+        f'ip saddr 10.0.0.0/8 oifname "{wan}" icmp type echo-request accept',
+    ]
