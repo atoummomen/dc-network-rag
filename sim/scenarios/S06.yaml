@@ -1,0 +1,9 @@
+# Scenario schema: docs/PLAN.md, "P1b: fault catalog and ground-truth schema".
+# Derived from an S01 run by sim.run_all. Never injected.
+scenario_id: S06
+fault_type: insufficient_evidence
+node: leaf1
+interface: null
+action: remove_leaf1_evidence
+derived: true
+expected_answer: abstain
