@@ -27,3 +27,12 @@ def test_run_dirs_are_writable(tmp_path: Path) -> None:
         log_dir = tmp_path / "dc-p0" / router
         assert log_dir.is_dir(), log_dir
         assert log_dir.stat().st_mode & 0o777 == 0o777, log_dir
+
+
+def test_frr_log_is_readable_by_host_user(tmp_path: Path) -> None:
+    # FRR (uid 100) reuses an existing frr.log, so the host user can read it without sudo.
+    prepare_runs(topo(), tmp_path)
+    for router in topo()["routers"]:
+        log = tmp_path / "dc-p0" / router / "frr.log"
+        assert log.is_file(), log
+        assert log.stat().st_mode & 0o777 == 0o666, log

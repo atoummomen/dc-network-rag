@@ -92,11 +92,17 @@ def render(topo: dict[str, Any]) -> dict[Path, str]:
 
 
 def prepare_runs(topo: dict[str, Any], runs: Path) -> None:
-    """Create each router's FRR log dir; FRR (uid 100) writes frr.log into it."""
+    """Create each router's FRR log dir and an frr.log that FRR (uid 100) can write."""
     for name in topo["routers"]:
         log_dir = runs / topo["lab"] / name
         log_dir.mkdir(parents=True, exist_ok=True)
         log_dir.chmod(0o777)
+        log = log_dir / "frr.log"
+        if not log.exists():  # never touch a log FRR already owns
+            log.touch()
+            log.chmod(
+                0o666
+            )  # FRR keeps an existing file's mode, so this stays readable on the host
 
 
 def main() -> None:
