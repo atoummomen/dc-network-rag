@@ -1,5 +1,10 @@
-# P2: resolved
+# P4: stopped, LLM quota during model selection
 
-The earlier stop note (P2 missing from docs/PLAN.md) is answered: PLAN now has the section "P2: evidence index and dense baseline", from the owner's B1 to B5 and amendments. The leak, the invalid S03 and S05, and the pins are settled there and in `docs/notes/p1b2.md`.
+Status: open. `gemini-3.8-flash` completed 3 of 10 dev incidents, then hit its free tier limit of 20 requests per day (HTTP 429 after 6 attempts). The spec says to stop when quota blocks the eval, so no model is selected, the test set is not run, and `p4-done` is not tagged.
 
-Nothing is open.
+Two ways to continue:
+
+1. Wait for the daily reset and run `make eval-dev` again. It needs 7 more answers. 3.8-flash often returned HTTP 503, and each retry may count against the 20.
+2. Select from the two models that completed the dev set. `gemini-3.5-flash-lite` ranks first (9/10 top-1, 9/10 valid citations).
+
+Details: `docs/notes/p4.md`.
