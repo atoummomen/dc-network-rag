@@ -1,0 +1,9 @@
+# Scenario schema: docs/PLAN.md, "P1b" and "P4".
+# Held out: S02's fault on leaf1 toward spine1.
+scenario_id: T02
+fault_type: bgp_remote_as_mismatch
+node: leaf1
+interface: eth1
+action: remote_as_65009
+derived: false
+expected_answer: diagnose

@@ -19,6 +19,7 @@ TRUTH = ROOT / "data" / "ground_truth"  # written by the runner only
 REQUESTS_LOG = RUNS / LAB / "inet1" / "requests.log"
 ROUTERS = ["spine1", "spine2", "leaf1", "leaf2", "leaf3", "edge1"]
 NFT_NODES = ["db1", "edge1"]
+HOSTS = ["web1", "api1", "db1", "inet1"]
 ESTABLISHED_ENDS = 16  # 8 eBGP sessions seen from both ends, as in scripts/verify.sh
 CONVERGE_TIMEOUT_S = 60
 BASELINE_S, HOLD_S = 3.0, 5.0
@@ -49,6 +50,8 @@ def snapshot(run_dir: Path, tag: str) -> dict[str, str]:
         (run_dir / name).write_text(text)
         written[name] = _rel(run_dir / name)
 
+    for n in [*ROUTERS, *HOSTS]:
+        save(f"{tag}_clock_{n}.txt", docker(n, "date", "-u", "+%Y-%m-%dT%H:%M:%SZ").stdout)
     for r in ROUTERS:
         save(f"{tag}_bgp_{r}.json", _vtysh(r, "show bgp ipv4 unicast summary json"))
         save(f"{tag}_bfd_{r}.json", _vtysh(r, "show bfd peers json"))
@@ -185,12 +188,16 @@ def run(scenario: dict[str, Any], run_id: str, run_dir: Path) -> dict[str, Any]:
     try:
         with inject_fault(scenario, run_dir) as record:
             time.sleep(HOLD_S)
+            if scenario["fault_type"] == "none":
+                ends = established_ends()
+                record["symptom_observed"] = ends == 2 * ESTABLISHED_ENDS
+                record["symptom"] = f"healthy: {ends} of {2 * ESTABLISHED_ENDS} session ends up"
             artifacts.update(snapshot(run_dir, "during"))
     except RestoreError as err:
         manifest.update(status="invalid_fault", invalid_reasons=[str(err)], finished_at=utc_now())
         _write_manifest(run_dir, manifest)
         raise
-    for path in [run_dir / "injection.json", *sorted(run_dir.glob("readback_*"))]:
+    for path in [*run_dir.glob("injection.json"), *sorted(run_dir.glob("readback_*"))]:
         artifacts[path.name] = _rel(path)
     time.sleep(BASELINE_S)
     converged, converged_after = wait_converged()
@@ -216,7 +223,7 @@ def run(scenario: dict[str, Any], run_id: str, run_dir: Path) -> dict[str, Any]:
         status="invalid_fault" if reasons else "ok",
         invalid_reasons=reasons,
         symptom=record["symptom"],
-        bfd_down_ms=record["bfd_down_ms"],
+        bfd_down_ms=record.get("bfd_down_ms"),
         healthy={k: record[k]["line"] for k in ("healthy_before", "healthy_after") if k in record},
         injected_at=record["injected_at"],
         restored_at=record["restored_at"],

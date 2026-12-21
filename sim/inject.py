@@ -24,6 +24,7 @@ FAULT_TYPES = frozenset(
         "firewall_drop",
         "nat_missing",
         "insufficient_evidence",
+        "none",
     }
 )
 ANSWERS = frozenset({"diagnose", "abstain"})
@@ -67,6 +68,8 @@ def load_scenario(path: Path) -> dict[str, Any]:
     fault = data["fault_type"]
     if fault not in FAULT_TYPES:
         raise ScenarioError(f"{sid}: fault_type {fault!r} is not in the closed fault set")
+    if fault == "none":  # healthy run: nothing to inject
+        return data
     if fault not in FAULTS:
         raise ScenarioError(f"{sid}: fault_type {fault!r} has no injector")
     if data["action"] != FAULTS[fault].action:
@@ -82,6 +85,10 @@ def inject_fault(scenario: dict[str, Any], run_dir: Path) -> Iterator[dict[str, 
 
     The restore is checked: the read-back must equal the one taken before the fault.
     """
+    if scenario["fault_type"] == "none":
+        now = utc_now()
+        yield {"injected_at": now, "restored_at": now, "applied": True, "symptom_observed": True}
+        return
     fault, node = FAULTS[scenario["fault_type"]], scenario["node"]
     run_dir.mkdir(parents=True, exist_ok=True)
     before = fault.read_back(scenario)

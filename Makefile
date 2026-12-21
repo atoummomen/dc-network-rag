@@ -2,7 +2,7 @@ LAB := dc-p0
 CLAB := topology/generated/$(LAB).clab.yml
 QDRANT := qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23
 
-.PHONY: gen up down verify recovery test lint s01 s02 s03 s04 s05 s01r run-all qdrant ingest index eval
+.PHONY: gen up down verify recovery test lint s01 s02 s03 s04 s05 s01r run-all run-test qdrant ingest index eval
 
 gen:
 	uv run python topology/generate.py
@@ -37,9 +37,13 @@ lint:
 s01 s02 s03 s04 s05 s01r:
 	uv run python -m sim.run sim/scenarios/$(shell echo $@ | tr sr SR).yaml
 
-# Every scenario in order, then S06 derived from the S01 run.
+# The dev set: S01 to S05, S01R, three healthy runs, and S06 derived from S01.
 run-all:
-	uv run python -m sim.run_all
+	uv run python -m sim.run_all dev
+
+# The held-out test set: T01 to T03 and three healthy runs.
+run-test:
+	uv run python -m sim.run_all test
 
 # Vector store on localhost only. Started once, then reused; its data is in a named volume.
 qdrant:

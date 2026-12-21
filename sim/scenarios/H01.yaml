@@ -1,0 +1,9 @@
+# Scenario schema: docs/PLAN.md, "P1b" and "P4".
+# Healthy: nothing is injected.
+scenario_id: H01
+fault_type: none
+node: null
+interface: null
+action: none
+derived: false
+expected_answer: abstain

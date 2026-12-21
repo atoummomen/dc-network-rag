@@ -1,0 +1,9 @@
+# Scenario schema: docs/PLAN.md, "P1b" and "P4".
+# Held out: S03's fault on leaf2's uplinks.
+scenario_id: T03
+fault_type: mtu_mismatch
+node: leaf2
+interface: eth1,eth2
+action: mtu_1400
+derived: false
+expected_answer: diagnose

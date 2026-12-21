@@ -1,11 +1,12 @@
-"""Run every injectable scenario, then derive S06 from the S01 run.
+"""Run every scenario of a set (dev or test). The dev set also derives S06 from its S01 run.
 
 S06 is the S01 run with leaf1's evidence removed, so the right answer is to abstain.
-Usage: python -m sim.run_all
+Writes the run IDs of the set to data/sets/<set>.json. Usage: python -m sim.run_all dev|test
 """
 
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,11 @@ from sim.inject import load_scenario
 from sim.run import execute, new_run_id
 
 SCENARIOS = Path(__file__).with_name("scenarios")
-ORDER = ("S01", "S02", "S03", "S04", "S05", "S01R")
+HEALTHY = ("H01", "H01", "H01")
+SETS = {
+    "dev": ("S01", "S02", "S03", "S04", "S05", "S01R", *HEALTHY),
+    "test": ("T01", "T02", "T03", *HEALTHY),
+}
 LEAF1_ADDRS = {"10.0.1.1", "10.0.2.1"}  # leaf1 as its spines see it
 # Measured on leaf1, or naming it as the fault, although the file name does not say leaf1.
 LEAF1_FILES = {"injection.json", "calibration.json", "probe_loss.json", "manifest.json"}
@@ -68,18 +73,20 @@ def derive_s06(source: Path, run_id: str, out: Path) -> dict[str, Any]:
     return manifest
 
 
-def main() -> int:
-    """Exit 0 when every scenario finished, valid or not. A failed restore raises and stops here."""
-    done = {sid: execute(load_scenario(SCENARIOS / f"{sid}.yaml")) for sid in ORDER}
-    if done["S01"]["status"] != "ok":
-        print("S06: not derived, because the S01 run is not valid")
-        return 1
-    run_id = new_run_id("S06")
-    done["S06"] = derive_s06(collect.RUNS / done["S01"]["run_id"], run_id, collect.RUNS / run_id)
-    print(f"{run_id}: status ok (derived from {done['S01']['run_id']})")
-    print("summary: " + ", ".join(f"{sid} {m['status']}" for sid, m in done.items()))
-    return 0
+def main(argv: list[str]) -> int:
+    """Exit 0 when every run is valid. A failed restore raises and stops here."""
+    name = argv[1]
+    done = [execute(load_scenario(SCENARIOS / f"{sid}.yaml")) for sid in SETS[name]]
+    if name == "dev" and done[0]["status"] == "ok":
+        run_id = new_run_id("S06")
+        done.append(derive_s06(collect.RUNS / done[0]["run_id"], run_id, collect.RUNS / run_id))
+        print(f"{run_id}: status ok (derived from {done[0]['run_id']})")
+    print("summary: " + ", ".join(f"{m['scenario_id']} {m['status']}" for m in done))
+    sets = collect.ROOT / "data" / "sets"
+    sets.mkdir(parents=True, exist_ok=True)
+    (sets / f"{name}.json").write_text(json.dumps([m["run_id"] for m in done], indent=2) + "\n")
+    return 0 if all(m["status"] == "ok" for m in done) else 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv))
