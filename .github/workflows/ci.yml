@@ -20,6 +20,7 @@ jobs:
       - run: make lint
       - run: make test
       - name: Generated files match topology.yaml
-        run: make gen && git diff --exit-code
+        # git status also sees files that are new or no longer generated.
+        run: rm -rf topology/generated && make gen && git status --porcelain && test -z "$(git status --porcelain)"
       - name: Rebuild the P4 tables offline
         run: make replay
