@@ -20,13 +20,14 @@ LAB = "dc-p0"
 SPINE1_ON_LEAF1 = "10.0.1.0"
 SPINE2_ON_LEAF3, SPINE_ASN, LEAF3_ASN, WRONG_ASN = "10.0.2.4", 65000, 65103, 65009
 API1, DB1, INET1_LOOPBACK = "10.10.20.11", "10.10.30.11", "203.0.113.10"
-MTU, PING_FAILS, PING_PASSES = 1400, 1372, 1000
+MTU, PING_FAILS, PING_FITS, PING_SMALL = 1400, 1373, 1372, 1000  # 1372 + 28 = 1400
+NAT_SOURCE = "192.0.2.1"  # edge1 on the inet1 link
 DROP_RULE = "tcp dport 5432 drop"
 BFD_RANGE_MS = (600, 1500)  # S01R: detection of a remote link failure
 BFD_WAIT_S = 6.0
 
-PING_DF = Path(__file__).with_name("ping_df.py")
-TOPOLOGY = Path(__file__).resolve().parents[1] / "topology" / "topology.yaml"
+SIM = Path(__file__).parent
+TOPOLOGY = SIM.parent / "topology" / "topology.yaml"
 
 Scenario = dict[str, Any]
 
@@ -74,6 +75,24 @@ class Fault:
     restore: Callable[[Scenario, str], object]  # gets the read-back from before the fault
     symptom: Callable[[Scenario, float], Symptom]  # gets the monotonic time of injection
     evidence: Callable[[Scenario], tuple[str, str]]  # ground truth: (source, marker)
+    # Optional check that must hold before the fault and again after the restore.
+    healthy: Callable[[Scenario], Symptom] | None = None
+
+
+def sidecar(node: str, script: str, *args: str) -> tuple[bool, str]:
+    """Run a sim script in the pinned python image, inside a lab node's network namespace."""
+    image = yaml.safe_load(TOPOLOGY.read_text())["images"]["python"]
+    proc = subprocess.run(
+        ["docker", "run", "--rm", "-i", "--network", f"container:clab-{LAB}-{node}"]
+        + ["--cap-drop", "ALL", "--cap-add", "NET_RAW", image, "python", "-", *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        input=(SIM / script).read_text(),
+    )
+    if not proc.stdout:  # the probe itself broke: not a symptom
+        raise RuntimeError(f"{script} did not run: {proc.stderr.strip()}")
+    return proc.returncode == 0, proc.stdout.strip()
 
 
 # link_failure (S01, S01R)
@@ -125,26 +144,12 @@ def _restore_mtu(s: Scenario, before: str) -> None:
     must("web1", "ip", "route", "flush", "cache")  # drop the path MTU web1 learned
 
 
-def _ping_df(size: int) -> tuple[bool, str]:
-    """ping -M do from web1's network namespace. busybox has no -M, so a pinned python image runs it."""
-    image = yaml.safe_load(TOPOLOGY.read_text())["images"]["python"]
-    proc = subprocess.run(
-        ["docker", "run", "--rm", "-i", "--network", f"container:clab-{LAB}-web1", image]
-        + ["python", "-", API1, str(size)],
-        capture_output=True,
-        text=True,
-        check=False,
-        input=PING_DF.read_text(),
-    )
-    if not proc.stdout.startswith("ping "):  # the probe itself broke: not a symptom
-        raise RuntimeError(f"ping_df did not run: {proc.stderr.strip()}")
-    return proc.returncode == 0, proc.stdout.strip()
-
-
 def _large_ping_fails(s: Scenario, t0: float) -> Symptom:
-    large_ok, large = _ping_df(PING_FAILS)
-    small_ok, small = _ping_df(PING_PASSES)
-    return Symptom(not large_ok and small_ok, f"{large}; {small}")
+    """DF pings from web1: one byte over the MTU fails, exactly the MTU and a small one pass."""
+    sizes = (PING_FAILS, PING_FITS, PING_SMALL)
+    results = [sidecar("web1", "ping_df.py", API1, str(size)) for size in sizes]
+    observed = [ok for ok, _ in results] == [False, True, True]
+    return Symptom(observed, "; ".join(line for _, line in results))
 
 
 # firewall_drop (S04)
@@ -174,10 +179,14 @@ def _db_unreachable(s: Scenario, t0: float) -> Symptom:
 # nat_missing (S05)
 
 
-def _inet1_unreachable(s: Scenario, t0: float) -> Symptom:
-    proc = docker("api1", "ping", "-c", "3", "-W", "2", INET1_LOOPBACK)
-    stats = next((ln for ln in proc.stdout.splitlines() if "transmitted" in ln), proc.stderr)
-    return Symptom(proc.returncode != 0, f"api1 ping {INET1_LOOPBACK}: {stats.strip()}")
+def _echo_source(expected: str) -> Symptom:
+    """Ping inet1 from api1 and compare the source address that inet1 receives."""
+    # Each call uses a new ping process: conntrack keeps the NAT decision of a running one.
+    ping = ("ping", "-c", "50", "-i", "0.2", "-s", "77", INET1_LOOPBACK)
+    docker("api1", *ping, detach=True)
+    _, line = sidecar("inet1", "echo_src.py", "77")
+    docker("api1", "pkill", "-f", " ".join(ping))
+    return Symptom(line == f"echo-request source: {expected}", f"inet1 {line}")
 
 
 FAULTS: dict[str, Fault] = {
@@ -228,7 +237,8 @@ FAULTS: dict[str, Fault] = {
         read_back=lambda s: must("edge1", "nft", "list", "ruleset"),
         active=lambda text: "chain postrouting" in text and "masquerade" not in text,
         restore=lambda s, before: must("edge1", "nft", "-f", "/etc/dc/nat.nft"),
-        symptom=_inet1_unreachable,
+        symptom=lambda s, t0: _echo_source(API1),
         evidence=lambda s: ("readback", "no masquerade in chain postrouting"),
+        healthy=lambda s: _echo_source(NAT_SOURCE),
     ),
 }

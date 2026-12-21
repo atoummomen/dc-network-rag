@@ -10,15 +10,15 @@ from pathlib import Path
 from typing import Any
 
 from sim import probe
-from sim.faults import BFD_RANGE_MS, bfd_in_range, docker
+from sim.faults import BFD_RANGE_MS, LAB, bfd_in_range, docker
 from sim.inject import RestoreError, inject_fault, utc_now
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "data" / "runs"
 TRUTH = ROOT / "data" / "ground_truth"  # written by the runner only
-REQUESTS_LOG = RUNS / "dc-p0" / "inet1" / "requests.log"
+REQUESTS_LOG = RUNS / LAB / "inet1" / "requests.log"
 ROUTERS = ["spine1", "spine2", "leaf1", "leaf2", "leaf3", "edge1"]
-IFACE_NODES = ["leaf1", "spine1"]
+NFT_NODES = ["db1", "edge1"]
 ESTABLISHED_ENDS = 16  # 8 eBGP sessions seen from both ends, as in scripts/verify.sh
 CONVERGE_TIMEOUT_S = 60
 BASELINE_S, HOLD_S = 3.0, 5.0
@@ -39,7 +39,10 @@ def _vtysh(node: str, command: str) -> str:
 
 
 def snapshot(run_dir: Path, tag: str) -> dict[str, str]:
-    """Write BGP, BFD and interface state for one moment; return {name: path}."""
+    """Write the state of every device for one moment; return {name: path}.
+
+    The same files for every scenario, so which files exist says nothing about the fault.
+    """
     written: dict[str, str] = {}
 
     def save(name: str, text: str) -> None:
@@ -49,8 +52,10 @@ def snapshot(run_dir: Path, tag: str) -> dict[str, str]:
     for r in ROUTERS:
         save(f"{tag}_bgp_{r}.json", _vtysh(r, "show bgp ipv4 unicast summary json"))
         save(f"{tag}_bfd_{r}.json", _vtysh(r, "show bfd peers json"))
-    for n in IFACE_NODES:
-        save(f"{tag}_interfaces_{n}.txt", docker(n, "ip", "-br", "link", "show").stdout)
+        save(f"{tag}_config_{r}.txt", _vtysh(r, "show running-config"))
+        save(f"{tag}_interfaces_{r}.txt", docker(r, "ip", "link", "show").stdout)
+    for n in NFT_NODES:
+        save(f"{tag}_nft_{n}.txt", docker(n, "nft", "list", "ruleset").stdout)
     ping = docker("web1", "ping", "-c", "3", "-W", "2", probe.DST)
     save(f"{tag}_ping_web1_api1.txt", ping.stdout + ping.stderr)
     return written
@@ -82,10 +87,23 @@ def wait_converged() -> tuple[bool, float]:
 
 def requests_slice(start: str, end: str) -> str:
     """Lines of the inet1 request log whose leading UTC timestamp is in [start, end]."""
-    if not REQUESTS_LOG.exists():
+    return _slice(REQUESTS_LOG, start, end)
+
+
+def frr_slice(router: str, start: str, end: str) -> str:
+    """The same for a router's FRR log, whose lines start with `2026/12/21 20:58:55` (UTC)."""
+
+    def frr(stamp: str) -> str:
+        return stamp.replace("-", "/").replace("T", " ").rstrip("Z")
+
+    return _slice(RUNS / LAB / router / "frr.log", frr(start), frr(end))
+
+
+def _slice(log: Path, start: str, end: str) -> str:
+    if not log.exists():
         return ""
-    keep = [ln for ln in REQUESTS_LOG.read_text().splitlines() if start <= ln.split(" ")[0] <= end]
-    return "\n".join(keep) + ("\n" if keep else "")
+    lines = log.read_text().splitlines()
+    return "".join(f"{ln}\n" for ln in lines if start <= ln[: len(start)] <= end)
 
 
 def _write_manifest(run_dir: Path, manifest: dict[str, Any]) -> dict[str, Any]:
@@ -102,6 +120,10 @@ def invalid_reasons(record: dict[str, Any], scenario_id: str, converged: bool) -
         reasons.append(f"symptom not observed: {record['symptom']}")
     elif scenario_id == "S01R" and not bfd_in_range(record["bfd_down_ms"]):
         reasons.append(f"BFD detection {record['bfd_down_ms']} ms is outside {BFD_RANGE_MS} ms")
+    for when in ("before", "after"):
+        seen = record.get(f"healthy_{when}")
+        if seen and not seen["ok"]:
+            reasons.append(f"not healthy {when} the fault: {seen['line']}")
     if not converged:
         reasons.append(f"fabric did not converge within {CONVERGE_TIMEOUT_S} s of the restore")
     return reasons
@@ -185,6 +207,9 @@ def run(scenario: dict[str, Any], run_id: str, run_dir: Path) -> dict[str, Any]:
     finished_at = utc_now()
     (run_dir / "inet1_requests.log").write_text(requests_slice(started_at, finished_at))
     artifacts["inet1_requests.log"] = _rel(run_dir / "inet1_requests.log")
+    for r in ROUTERS:
+        (run_dir / f"frr_{r}.log").write_text(frr_slice(r, started_at, finished_at))
+        artifacts[f"frr_{r}.log"] = _rel(run_dir / f"frr_{r}.log")
 
     reasons = invalid_reasons(record, scenario["scenario_id"], converged)
     manifest.update(
@@ -192,6 +217,7 @@ def run(scenario: dict[str, Any], run_id: str, run_dir: Path) -> dict[str, Any]:
         invalid_reasons=reasons,
         symptom=record["symptom"],
         bfd_down_ms=record["bfd_down_ms"],
+        healthy={k: record[k]["line"] for k in ("healthy_before", "healthy_after") if k in record},
         injected_at=record["injected_at"],
         restored_at=record["restored_at"],
         finished_at=finished_at,

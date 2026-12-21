@@ -5,7 +5,7 @@ Usage: python -m sim.run_all
 """
 
 import json
-import shutil
+import re
 from pathlib import Path
 from typing import Any
 
@@ -23,14 +23,17 @@ LEAF1_FILES = {"injection.json", "calibration.json", "probe_loss.json", "manifes
 KEPT_FIELDS = ("started_at", "finished_at")
 
 
-def redact(text: str) -> str:
-    """Drop leaf1's entries from a spine's BGP summary (object) or BFD peer list (array)."""
-    data = json.loads(text)
-    if isinstance(data, list):
-        data = [p for p in data if p.get("peer") not in LEAF1_ADDRS]
-    else:
-        data["peers"] = {a: p for a, p in data["peers"].items() if a not in LEAF1_ADDRS}
-    return json.dumps(data, indent=2) + "\n"
+def redact(name: str, text: str) -> str:
+    """Drop leaf1's entries from another device's BGP peers, BFD peers, config or log."""
+    if name.endswith(".json"):
+        data = json.loads(text)
+        if isinstance(data, list):
+            data = [p for p in data if p.get("peer") not in LEAF1_ADDRS]
+        else:
+            data["peers"] = {a: p for a, p in data["peers"].items() if a not in LEAF1_ADDRS}
+        return json.dumps(data, indent=2) + "\n"
+    about_leaf1 = re.compile(r"\bleaf1\b|\b(?:" + "|".join(map(re.escape, LEAF1_ADDRS)) + r")\b")
+    return "".join(ln for ln in text.splitlines(keepends=True) if not about_leaf1.search(ln))
 
 
 def derive_s06(source: Path, run_id: str, out: Path) -> dict[str, Any]:
@@ -41,10 +44,7 @@ def derive_s06(source: Path, run_id: str, out: Path) -> dict[str, Any]:
     for path in sorted(source.iterdir()):
         if "leaf1" in path.name or path.name in LEAF1_FILES:
             continue
-        if path.name.endswith(("_spine1.json", "_spine2.json")):
-            (out / path.name).write_text(redact(path.read_text()))
-        else:
-            shutil.copyfile(path, out / path.name)
+        (out / path.name).write_text(redact(path.name, path.read_text()))
     manifest = {
         "run_id": run_id,
         "scenario_id": scenario["scenario_id"],
