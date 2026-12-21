@@ -206,8 +206,9 @@ LLM: Google Gemini through its OpenAI-compatible endpoint. `LLM_BASE_URL` and `L
 
 ### Grounded generation
 
+- Evidence (since P6): only what was known at the during snapshot, so no post snapshots and no later log lines. Retrieval takes the best chunk of each change event's own file, then BM25 matches, then one during snapshot of each kind in turn, up to 10 chunks.
 - Input: retrieved chunks and the correlated events. Output: `decision` (diagnose or abstain), `fault_type`, `node`, `interface`, `citations` (`chunk_id` and exact `quote`).
-- A chunk_id that was not in the input, or a quote that is not a substring of its chunk, makes the answer an abstain. Invalid JSON does too. Each is counted separately.
+- A chunk_id that was not in the input, or a quote that is not a substring of its chunk, makes the answer an abstain. Since P6 so do a quote shorter than 4 characters or taken from the added header, a device or interface that does not exist, and an answer without a citation about the named device. Invalid JSON does too. Each is counted separately.
 - Temperature 0. Raw responses are saved in `data/eval/responses` and reused, so a rerun repeats no completed call. HTTP 429 is retried with bounded exponential backoff.
 
 ### Eval and gate
