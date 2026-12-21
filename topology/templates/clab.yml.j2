@@ -8,7 +8,6 @@ topology:
       kind: linux
       image: {{ images.frr }}
       cmd: /sbin/tini -- /usr/lib/frr/docker-start
-      privileged: true
       sysctls:
         net.ipv4.fib_multipath_hash_policy: "1"
       binds:
