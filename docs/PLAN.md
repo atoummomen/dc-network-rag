@@ -149,3 +149,29 @@ All fields are required:
 
 - `data/ground_truth/` is written by the runner after the collector finishes. The collector, the injector and dcrag never read it.
 - `sim/` never imports `dcrag`.
+
+## P2: evidence index and dense baseline
+
+### B1. Ingestion (`make ingest`)
+
+- Input: `data/runs/*/`. Only an allowlist of device evidence files is read: BGP, BFD, config, interface, nft and ping snapshots, FRR log slices, and the inet1 request log. Never `manifest.json`, `injection.json`, `readback_*` or ground truth.
+- The run ID becomes an opaque `incident_id` (first 12 hex digits of its SHA-256) in text, metadata and paths. No scenario ID, fault type name or run ID may appear in a chunk or its metadata. Ingest stops if one does, and a test checks it.
+- Metadata: `incident_id`, `device`, `source_file`, `part`, `timestamp`. Timestamps are parsed from log lines, in UTC. Snapshots carry none.
+- Chunks: one block per command output (one file), split into windows of at most 400 tokens with 50 overlap, counted with the embedding model's tokenizer. Constants live in `dcrag/config.py`.
+
+### B2. Dense store (`make index`)
+
+- Qdrant v1.21.0 in Docker, pinned by digest, bound to 127.0.0.1 only.
+- Embeddings: BAAI/bge-small-en-v1.5 at revision 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a, on CPU.
+- Search returns the top k chunks, with optional filters on `incident_id` and `device`.
+
+### B3. Eval v0 (`make eval`)
+
+- 20 questions in `data/eval/questions.jsonl` over valid runs. Each carries its `incident_id`, used as a filter.
+- A hit is a chunk from the expected device AND the expected source file, in the top 5. Report recall@5 and MRR.
+- Only the eval script maps an `incident_id` to a run and reads ground truth, and only after retrieval.
+
+### B4. Rules and gate
+
+- `dcrag` never reads `data/ground_truth`. `sim/` never imports `dcrag`.
+- Gate: make lint, make test, make ingest (chunk count per incident), make index, make eval. The score is reported as it is, not tuned.
