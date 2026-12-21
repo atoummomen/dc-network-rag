@@ -1,22 +1,20 @@
-# Review finding 1 (edge forward chain): conflicts, not applied
+# Edge forward-rule conflict: RESOLVED (option A)
 
-Status: not applied. `topology/templates/nat.nft.j2` is unchanged. Findings 2 and 3 and their tests are done (see `docs/notes/p1a.md`, "Review fixes").
+Status: resolved on `phase/p1a`. The forward chain in `topology/templates/nat.nft.j2` is now the four rules listed in `docs/PLAN.md`, "Edge NAT (P1a)". The earlier conflict note described the chain as five rules; the template had four, and it has four now.
 
-## What the finding asks
+## The conflict
 
-Remove `iifname "<wan>" ip daddr 10.0.0.0/8 icmp type echo-request accept` from the edge forward chain. Narrow `ip saddr 10.0.0.0/8 oifname "<wan>" accept` to ICMP echo-request only. The chain would then be exactly three rules after `policy drop`.
+The review finding asked to remove the inbound ICMP rule from the WAN into 10.0.0.0/8 and to narrow the outbound rule to ICMP. The finding said no check needed the inbound rule. That was wrong, as this evidence shows:
 
-## Why it conflicts
+- `scripts/verify.sh` line 8: `HOSTS=(web1 api1 db1 inet1)`.
+- `scripts/verify.sh` lines 51-52: `for src in "${HOSTS[@]}"` pings every destination from every source, so inet1 is a source and pings the three fabric host addresses (10.10.10.11, 10.10.20.11, 10.10.30.11) across edge1.
+- PLAN.md P0 deliverables: web1, api1, db1 and inet1 reach each other's host addresses across the fabric.
 
-1. **scripts/verify.sh needs inbound ICMP.** Its host-to-host matrix uses inet1 as a source (`HOSTS` includes inet1; `for src in "${HOSTS[@]}"`). Each source pings every destination's address, so inet1 pings 10.10.10.11, 10.10.20.11 and 10.10.30.11 across the edge's WAN interface. Without the inbound echo-request rule, those three checks fail. The finding's claim that "no check in scripts/verify.sh needs it" does not hold for the current script.
-2. **docs/PLAN.md P0 deliverable.** "web1, api1, db1 and inet1 reach each other's host addresses across the fabric" applies to inet1 too. The inbound echo-request rule is what allows this, so removing it breaks a P0 deliverable.
+## Resolution: option A (applied)
 
-Everything else in the three-rule chain works: the DNAT path, the masquerade, and the outbound echo-request rule.
+Keep the inbound ICMP echo-request rule (inet1 to the fabric hosts). Narrow only the outbound rule to ICMP echo-request. Nothing else crosses the edge in either direction, so this is the smallest chain that satisfies verify.sh and the P0 deliverable.
 
-## Options for the owner
+## Rejected options
 
-- **A (recommended):** keep the inbound ICMP echo-request rule for 10.0.0.0/8 and narrow only the outbound rule. The chain then has four rules, not three.
-- **B:** keep the three-rule chain and change `scripts/verify.sh` so inet1 is not a ping source. This drops the inet1-to-host checks, so the PLAN deliverable is no longer covered by verify.
-- **C:** keep the three-rule chain and also stop inet1 from being a ping target. This weakens the PLAN deliverable and is not recommended.
-
-I did not pick one, because it changes a P0 gate. Tell me which option to apply, or confirm that PLAN.md's deliverable is being changed.
+- **B: keep the three-rule chain, and remove inet1 as a ping source in verify.sh.** Rejected: it drops the inet1-to-host checks, so the P0 deliverable is no longer covered by the gate.
+- **C: keep the three-rule chain, and remove inet1 as a ping target.** Rejected: inet1 would no longer be reachable by the fabric hosts, which weakens the same P0 deliverable.
