@@ -58,6 +58,11 @@ Host default route via its gateway. inet1 also holds 203.0.113.10/32 on lo.
 - Enabled daemons: zebra, bgpd, bfdd.
 - FRR logs to /var/log/frr/frr.log, bind-mounted to data/runs/ so they can be collected.
 
+### Edge NAT (P1a)
+
+- edge1 NAT: DNAT 192.0.2.1:80 to web1 10.10.10.11:80; masquerade 10.0.0.0/8 out of the inet1-facing interface.
+- Forward policy drop. Allowed flows: established/related; tcp/80 DNAT to web1 arriving from the WAN; ICMP echo-request from 10.0.0.0/8 out to the WAN.
+
 ### Deliverables and gate for P0
 
 - 8 BGP sessions Established, 8 BFD sessions up.
@@ -70,7 +75,8 @@ Host default route via its gateway. inet1 also holds 203.0.113.10/32 on lo.
 ### Images
 
 - FRR: pinned tag and digest, recorded in docs/notes/p0.md. Never `latest`.
-- Hosts: alpine:3.20.
+- Hosts: web1, api1 and db1 use the pinned service images from the `images` block in topology/topology.yaml (nginx, python, postgres). inet1 stays alpine:3.20.
+- Edge1 stays on the pinned FRR image.
 
 ## Steps
 
