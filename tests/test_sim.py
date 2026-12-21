@@ -9,7 +9,7 @@ import pytest
 import yaml
 
 from sim import collect, ground_truth
-from sim.inject import ScenarioError, link_down, load_scenario
+from sim.inject import ScenarioError, inject_fault, load_scenario
 
 ROOT = Path(__file__).resolve().parents[1]
 S01 = ROOT / "sim" / "scenarios" / "S01.yaml"
@@ -32,6 +32,7 @@ case "$*" in
     p=""; for i in $(seq $n); do p+="\"p$i\":{\"state\":\"Established\"},"; done
     echo "{\"peers\":{${p%,}}}" ;;
   "vtysh -c show bfd"*)
+    if [[ $node == leaf1 ]]; then echo '[{"peer":"10.0.1.0","status":"down"}]'; exit 0; fi
     it=""; for _ in $(seq $n); do it+="{\"status\":\"up\"},"; done
     echo "[${it%,}]" ;;
   "ip -br link show") echo "eth1 UP 02:42:ac:11:00:02" ;;
@@ -106,9 +107,9 @@ def test_fault_outside_closed_set_is_rejected(tmp_path: Path) -> None:
         load_scenario(scenario_file(tmp_path, fault_type="cosmic_ray"))
 
 
-def test_catalogued_but_unimplemented_fault_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(ScenarioError, match="not implemented in P1b-1"):
-        load_scenario(scenario_file(tmp_path, fault_type="mtu_mismatch"))
+def test_catalogued_fault_without_injector_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(ScenarioError, match="has no injector"):
+        load_scenario(scenario_file(tmp_path, fault_type="insufficient_evidence"))
 
 
 def test_missing_field_is_rejected(tmp_path: Path) -> None:
@@ -145,7 +146,10 @@ def test_runner_rejects_s06_with_nonzero_exit(tmp_path: Path) -> None:
 
 
 def test_link_is_restored_when_the_body_fails(stub: Path, tmp_path: Path) -> None:
-    with pytest.raises(RuntimeError, match="boom"), link_down(load_scenario(S01), tmp_path / "run"):
+    with (
+        pytest.raises(RuntimeError, match="boom"),
+        inject_fault(load_scenario(S01), tmp_path / "run"),
+    ):
         raise RuntimeError("boom")
     log = calls(stub)
     assert "exec clab-dc-p0-leaf1 ip link set eth1 down" in log
@@ -161,13 +165,14 @@ def test_failed_restore_is_reported(
     monkeypatch.setenv("FAIL_UP", "1")
     with (
         pytest.raises(RuntimeError, match="RESTORE FAILED"),
-        link_down(load_scenario(S01), tmp_path / "run"),
+        inject_fault(load_scenario(S01), tmp_path / "run"),
     ):
         pass
 
 
 def test_injection_times_are_written(stub: Path, tmp_path: Path) -> None:
-    with link_down(load_scenario(S01), tmp_path / "run") as injected_at:
+    with inject_fault(load_scenario(S01), tmp_path / "run") as yielded:
+        injected_at = yielded["injected_at"]
         assert injected_at.endswith("Z")
     record = json.loads((tmp_path / "run" / "injection.json").read_text())
     assert record["node"] == "leaf1" and record["interface"] == "eth1"

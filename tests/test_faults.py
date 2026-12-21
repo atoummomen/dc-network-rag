@@ -1,0 +1,249 @@
+"""Fault registry, validity gate and S06 derivation, against a stateful fake lab (no docker)."""
+
+import json
+import subprocess
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from sim import collect, faults, run, run_all
+from sim.inject import FAULT_TYPES, RestoreError, inject_fault, load_scenario
+
+SCENARIOS = Path(__file__).resolve().parents[1] / "sim" / "scenarios"
+BY_FAULT = {
+    "link_failure": "S01R",
+    "bgp_remote_as_mismatch": "S02",
+    "mtu_mismatch": "S03",
+    "firewall_drop": "S04",
+    "nat_missing": "S05",
+}
+CHAIN_HEAD = (
+    "table inet filter {\nchain input {\ntype filter hook input priority 0; policy accept;\n"
+)
+BASE_RULES = ["tcp dport 5432 ip saddr 10.10.20.11 accept", "tcp dport 5432 drop"]
+
+
+class Lab:
+    """Holds the state the faults change, and answers the commands they run."""
+
+    def __init__(self) -> None:
+        self.clock = 0.0
+        self.link_up = True
+        self.down_at = 0.0
+        self.bfd_delay = 0.9
+        self.asn = "65000"
+        self.mtu = {"eth1": "9500", "eth2": "9500"}
+        self.rules = [(i + 2, r) for i, r in enumerate(BASE_RULES)]
+        self.nat = True
+        self.symptoms = True  # False: the fault applies but nothing visible breaks
+        self.broken_restore = False
+        self.log: list[str] = []
+
+    def state(self) -> tuple[Any, ...]:
+        return (self.link_up, self.asn, dict(self.mtu), list(self.rules), self.nat)
+
+    def sleep(self, seconds: float) -> None:
+        self.clock += seconds
+
+    def run(self, args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        cmd = " ".join(args)
+        self.log.append(cmd)
+        rc, out = self.answer(args, cmd)
+        return subprocess.CompletedProcess(args, rc, out, "")
+
+    def answer(self, args: list[str], cmd: str) -> tuple[int, str]:
+        down = self.symptoms
+        if args[1] == "run":  # ping_df: header 28 bytes; 1372 is treated as too big when down
+            ok = not (down and self.mtu["eth1"] == "1400" and args[-1] == "1372")
+            return (0 if ok else 1), f"ping -M do -s {args[-1]}: {'OK' if ok else 'FAIL'}\n"
+        if " up" in cmd and "ip link set" in cmd:
+            self.link_up = self.link_up or not self.broken_restore
+        elif "ip link set" in cmd and cmd.endswith(" down"):
+            self.link_up, self.down_at = False, self.clock
+        elif "ip link set" in cmd:
+            self.mtu[args[-3]] = args[-1]
+        elif "ip -br link show" in cmd:
+            return 0, f"eth1@if1 {'UP' if self.link_up else 'DOWN'} \n"
+        elif "ip link show" in cmd:
+            return 0, f"3: {args[-1]}@if1: <UP> mtu {self.mtu[args[-1]]} qdisc noqueue\n"
+        elif "remote-as" in cmd:
+            self.asn = args[-1].split()[-1]
+        elif "running-config" in cmd:
+            return 0, f" neighbor 10.0.2.4 remote-as {self.asn}\n"
+        elif "show bgp" in cmd:
+            bad = down and self.asn != "65000"
+            return 0, json.dumps(
+                {"peers": {"10.0.2.4": {"state": "Idle" if bad else "Established"}}}
+            )
+        elif "show bfd" in cmd:
+            gone = down and not self.link_up and self.clock - self.down_at >= self.bfd_delay
+            return 0, json.dumps([{"peer": "10.0.1.0", "status": "down" if gone else "up"}])
+        elif "nft insert" in cmd:
+            self.rules.insert(0, (9, "tcp dport 5432 drop"))
+        elif "nft delete" in cmd:
+            self.rules = [r for r in self.rules if r[0] != int(args[-1])]
+        elif "list chain" in cmd:
+            tail = "".join(
+                f"{r} # handle {h}\n" if " -a " in cmd else f"{r}\n" for h, r in self.rules
+            )
+            return 0, CHAIN_HEAD + tail + "}\n}\n"
+        elif "flush chain" in cmd:
+            self.nat = False
+        elif "nft -f" in cmd:
+            self.nat = True
+        elif "list ruleset" in cmd:
+            return 0, "chain postrouting {\n" + ("masquerade\n" if self.nat else "") + "}\n"
+        elif " nc " in cmd:
+            return (1 if down and len(self.rules) > 2 else 0), "nc result"
+        elif "203.0.113.10" in cmd:
+            return (1 if down and not self.nat else 0), "3 packets transmitted\n"
+        return 0, ""
+
+
+@pytest.fixture
+def lab(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Lab:
+    fake = Lab()
+    monkeypatch.setattr(subprocess, "run", fake.run)
+    monkeypatch.setattr(time, "sleep", fake.sleep)
+    monkeypatch.setattr(time, "monotonic", lambda: fake.clock)
+    monkeypatch.setattr(collect, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(collect, "TRUTH", tmp_path / "truth")
+    monkeypatch.setattr(collect, "wait_converged", lambda: (True, 1.0))
+    return fake
+
+
+def scenario(sid: str) -> dict[str, Any]:
+    return load_scenario(SCENARIOS / f"{sid}.yaml")
+
+
+def test_registry_covers_every_injectable_fault_type() -> None:
+    assert set(faults.FAULTS) == FAULT_TYPES - {"insufficient_evidence"} == set(BY_FAULT)
+
+
+@pytest.mark.parametrize(("fault_type", "sid"), BY_FAULT.items())
+def test_registry_contract(lab: Lab, fault_type: str, sid: str) -> None:
+    fault, s, clean = faults.FAULTS[fault_type], scenario(sid), lab.state()
+    before = fault.read_back(s)
+    assert not fault.active(before)
+    fault.apply(s)
+    assert fault.active(fault.read_back(s))
+    assert fault.symptom(s, 0.0).observed
+    fault.restore(s, before)
+    assert fault.read_back(s) == before
+    assert lab.state() == clean
+
+
+@pytest.mark.parametrize("sid", BY_FAULT.values())
+def test_restore_runs_when_the_body_fails(lab: Lab, tmp_path: Path, sid: str) -> None:
+    clean = lab.state()
+    with pytest.raises(ValueError, match="boom"), inject_fault(scenario(sid), tmp_path / "r"):
+        assert lab.state() != clean
+        raise ValueError("boom")
+    assert lab.state() == clean
+
+
+def test_restore_that_changes_nothing_raises(lab: Lab) -> None:
+    # The restore command succeeds, but the read-back still shows the fault.
+    lab.broken_restore = True
+    with pytest.raises(RestoreError, match="RESTORE FAILED"):
+        run.execute(scenario("S01R"))
+    manifest = json.loads(next(collect.RUNS.glob("*/manifest.json")).read_text())
+    assert manifest["status"] == "invalid_fault"
+    assert not collect.TRUTH.exists()
+
+
+def test_already_active_fault_is_not_injected(lab: Lab, tmp_path: Path) -> None:
+    lab.nat = False
+    with (
+        pytest.raises(RuntimeError, match="already active"),
+        inject_fault(scenario("S05"), tmp_path / "r"),
+    ):
+        pass
+    assert not any("flush chain" in c for c in lab.log)
+
+
+@pytest.mark.parametrize("sid", BY_FAULT.values())
+def test_valid_fault_writes_ground_truth(lab: Lab, sid: str) -> None:
+    manifest = run.execute(scenario(sid))
+    assert manifest["status"] == "ok", manifest["invalid_reasons"]
+    truth = json.loads((collect.TRUTH / f"{manifest['run_id']}.json").read_text())
+    assert truth["fault_type"] == scenario(sid)["fault_type"]
+    assert truth["root_cause"]["node"] == scenario(sid)["node"]
+
+
+@pytest.mark.parametrize("sid", BY_FAULT.values())
+def test_invalid_fault_writes_no_ground_truth(lab: Lab, sid: str) -> None:
+    lab.symptoms = False
+    manifest = run.execute(scenario(sid))
+    assert manifest["status"] == "invalid_fault"
+    assert "symptom not observed" in manifest["invalid_reasons"][0]
+    assert not collect.TRUTH.exists()
+
+
+def test_fault_missing_from_the_read_back_is_invalid() -> None:
+    record = {"applied": False, "symptom_observed": True, "symptom": "x", "bfd_down_ms": None}
+    assert "not applied" in collect.invalid_reasons(record, "S02", True)[0]
+    assert "converge" in collect.invalid_reasons({**record, "applied": True}, "S02", False)[0]
+
+
+@pytest.mark.parametrize(
+    ("ms", "ok"), [(600, True), (900, True), (1500, True), (100, False), (5000, False)]
+)
+def test_s01r_threshold(ms: int, ok: bool) -> None:
+    record = {"applied": True, "symptom_observed": True, "symptom": "x", "bfd_down_ms": ms}
+    assert (collect.invalid_reasons(record, "S01R", True) == []) is ok
+    assert collect.invalid_reasons(record, "S01", True) == []  # the range is for S01R only
+
+
+def test_s06_drops_evidence_and_expects_abstain(lab: Lab) -> None:
+    source = collect.RUNS / "T-S01"
+    source.mkdir(parents=True)
+    peers = {"10.0.1.1": {"hostname": "leaf1"}, "10.0.1.3": {"hostname": "leaf2"}}
+    bfd = [{"peer": "10.0.1.1", "status": "down"}, {"peer": "10.0.1.3", "status": "up"}]
+    origin = {
+        "run_id": "T-S01",
+        "started_at": "a",
+        "finished_at": "b",
+        "injected_at": "c",
+        "calibration": {"41001": "eth1"},
+    }
+    content = {
+        "manifest.json": json.dumps(origin),
+        "injection.json": '{"node": "leaf1"}',
+        "calibration.json": "{}",
+        "probe_loss.json": "{}",
+        "during_bgp_leaf1.json": "{}",
+        "during_interfaces_leaf1.txt": "eth1 DOWN",
+        "readback_during_leaf1.txt": "eth1 DOWN",
+        "during_bgp_spine1.json": json.dumps({"peers": peers}),
+        "during_bfd_spine1.json": json.dumps(bfd),
+        "during_bgp_leaf2.json": '{"peers": {}}',
+    }
+    for name, text in content.items():
+        (source / name).write_text(text)
+    out = collect.RUNS / "T-S06"
+    run_all.derive_s06(source, "T-S06", out)
+    assert {p.name for p in out.iterdir()} == {
+        "manifest.json",
+        "during_bgp_spine1.json",
+        "during_bfd_spine1.json",
+        "during_bgp_leaf2.json",
+    }
+    for path in out.iterdir():
+        text = path.read_text()
+        assert "leaf1" not in text and "10.0.1.1" not in text, path
+    assert "leaf2" in (out / "during_bgp_spine1.json").read_text()
+    truth = json.loads((collect.TRUTH / "T-S06.json").read_text())
+    assert truth["expected_answer"] == "abstain"
+    assert truth["fault_type"] == "insufficient_evidence"
+
+
+def test_every_scenario_file_is_valid_or_derived() -> None:
+    for path in SCENARIOS.glob("*.yaml"):
+        if yaml.safe_load(path.read_text())["derived"]:
+            assert path.name == "S06.yaml"
+        else:
+            assert load_scenario(path)["scenario_id"] == path.stem

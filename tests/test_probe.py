@@ -66,7 +66,7 @@ class FakeLab:
                 self.received.append((sport, seq))
 
     def sleep(self, seconds: float) -> None:
-        for _ in range(round(seconds / 0.1)):
+        for _ in range(max(1, round(seconds / 0.1))):
             self.tick()
 
     def run(self, args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
@@ -83,8 +83,10 @@ class FakeLab:
         out = ""
         if cmd[0] == "vtysh":
             out = self.converged(node, cmd[2])
+            if node == "leaf1" and "bfd" in cmd[2] and not self.links["eth1"]:
+                out = json.dumps([{"peer": "10.0.1.0", "status": "down"}])
         elif cmd[:3] == ["ip", "-br", "link"]:
-            out = "eth1 UP\neth2 UP\n"
+            out = "".join(f"{u} {'UP' if up else 'DOWN'} \n" for u, up in self.links.items())
         elif cmd[:4] == ["ip", "-s", "link", "show"]:
             u = cmd[4]
             out = (
