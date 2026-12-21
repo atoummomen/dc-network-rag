@@ -122,7 +122,7 @@ When the P0 gate passes: `git tag p0-done`. Do not push.
 
 ### Fault types (closed set)
 
-link_failure, bgp_remote_as_mismatch, mtu_mismatch, firewall_drop, nat_missing, insufficient_evidence.
+link_failure, bgp_remote_as_mismatch, mtu_mismatch, firewall_drop, nat_missing, insufficient_evidence, and none (healthy runs, P4).
 
 ### Scenario files (sim/scenarios/<ID>.yaml)
 
@@ -182,3 +182,38 @@ All fields are required:
 - `make eval` reports recall@5 and MRR on the unchanged P2 questions for dense, BM25 and hybrid, each with and without the device filter, in one table. The incident filter is always on.
 - No reranker and no LLM. Questions and parameters are not changed to improve a score.
 - Gate: make lint, make test, make eval reproduces the table in docs/notes/p3.md.
+
+## P4: correlation, rule baseline and grounded diagnosis
+
+LLM: Google Gemini through its OpenAI-compatible endpoint. `LLM_BASE_URL` and `LLM_API_KEY` come from `.env`, are read in the code, and are never printed, logged or committed. Tests use a fake client only.
+
+### Data
+
+- **Dev set:** the original scenarios S01 to S06 and S01R, plus three healthy runs.
+- **Test set (held out):** the same fault types at other locations, plus three healthy runs.
+  - T01: `link_failure`, leaf2 eth2.
+  - T02: `bgp_remote_as_mismatch`, leaf1 toward spine1 (10.0.1.0, on eth1), remote AS 65009.
+  - T03: `mtu_mismatch`, leaf2 eth1 and eth2, MTU 1400. The DF pings start at api1, behind leaf2.
+- **Healthy (H01):** fault type `none`, nothing is injected, expected_answer `abstain`. Valid when every BGP and BFD session is up.
+- Same validity gate and restore read-back as P1b.
+- `make freeze` copies the allowlisted evidence to `data/eval/corpus/<incident_id>/`, which is committed. It fails if a file holds a `.env` value, a scenario ID, a run ID or a fault type name. Labels are in `data/eval/labels.json`, read only by the eval.
+
+### Correlation and rules (no LLM)
+
+- Per incident, the before and during snapshots of each device are compared and turned into timestamped change events. FRR and HTTP log lines up to the during snapshot are added with their own time.
+- The topology graph is built from topology.yaml with NetworkX. Events on adjacent devices form one group.
+- The rule baseline diagnoses from the events, with fixed rules written from the dev set only.
+
+### Grounded generation
+
+- Input: retrieved chunks and the correlated events. Output: `decision` (diagnose or abstain), `fault_type`, `node`, `interface`, `citations` (`chunk_id` and exact `quote`).
+- A chunk_id that was not in the input, or a quote that is not a substring of its chunk, makes the answer an abstain. Invalid JSON does too. Each is counted separately.
+- Temperature 0. Raw responses are saved in `data/eval/responses` and reused, so a rerun repeats no completed call. HTTP 429 is retried with bounded exponential backoff.
+
+### Eval and gate
+
+- Up to three stable flash-class models are compared on the dev set only, ranked by JSON validity, citation validity, top-1 accuracy, then latency. The selected one runs the test set once. No prompt or rule changes after that.
+- Reported for rules and LLM, as counts: fault_type accuracy, node accuracy, citation validity, correct abstention, false diagnosis on healthy incidents, latency.
+- If quota blocks the eval, it stops and reports how many incidents completed. The model is not switched mid-evaluation.
+- `make ask INCIDENT=<id> Q="..."` prints the decision, cause and citations.
+- Gate: make lint, make test, make gen without a diff, and the eval report in docs/notes/p4.md.
