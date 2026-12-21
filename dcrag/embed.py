@@ -7,18 +7,14 @@ import onnxruntime
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
-from dcrag.config import EMBED_MODEL, EMBED_REVISION, MAX_TOKENS, QUERY_PREFIX
+from dcrag.config import EMBED_MODEL, EMBED_REVISION, MAX_TOKENS, QUERY_PREFIX, TOKENIZER
 
 BATCH = 16
 
 
-def _file(name: str) -> str:
-    return hf_hub_download(EMBED_MODEL, name, revision=EMBED_REVISION)
-
-
 @cache
 def _tokenizer() -> Tokenizer:
-    tokenizer = Tokenizer.from_file(_file("tokenizer.json"))
+    tokenizer = Tokenizer.from_file(str(TOKENIZER))
     tokenizer.no_truncation()  # chunks are sized here, so nothing may be cut silently
     tokenizer.no_padding()
     return tokenizer
@@ -26,9 +22,8 @@ def _tokenizer() -> Tokenizer:
 
 @cache
 def _session() -> onnxruntime.InferenceSession:
-    return onnxruntime.InferenceSession(
-        _file("onnx/model.onnx"), providers=["CPUExecutionProvider"]
-    )
+    model = hf_hub_download(EMBED_MODEL, "onnx/model.onnx", revision=EMBED_REVISION)
+    return onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"])
 
 
 def token_spans(text: str) -> list[tuple[int, int]]:

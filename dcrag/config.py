@@ -13,6 +13,8 @@ OVERLAP_TOKENS = 50
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"
 EMBED_REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
 EMBED_DIM = 384
+# tokenizer.json of that revision, unchanged (MIT), so that chunking needs no download.
+TOKENIZER = ROOT / "dcrag" / "assets" / "bge-small-en-v1.5-tokenizer.json"
 # The model card's instruction for queries. Passages get none.
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
