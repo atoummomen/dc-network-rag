@@ -46,6 +46,15 @@ def build(topo: dict[str, Any]) -> dict[str, Any]:
                 "ifaces": ifaces[n],
                 "neighbors": neighbors,
                 "out_map": OUT_MAP[spec["role"]],
+                "default_if": next(
+                    (
+                        i
+                        for i in ifaces[n]
+                        if spec.get("default_via")
+                        and i["peer_ip"].split("/")[0] == spec["default_via"]
+                    ),
+                    None,
+                ),
                 "host_ports": [i["name"] for i in ifaces[n] if i["peer"] in topo["hosts"]],
             }
         )
