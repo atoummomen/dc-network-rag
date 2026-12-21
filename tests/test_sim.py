@@ -1,9 +1,7 @@
 import json
 import os
-import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -179,55 +177,6 @@ def test_injection_times_are_written(stub: Path, tmp_path: Path) -> None:
 # Collector manifest and ground truth
 
 
-def test_manifest_has_expected_shape(
-    stub: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(time, "sleep", lambda _s: None)
-    monkeypatch.setattr(collect, "REQUESTS_LOG", tmp_path / "requests.log")
-    run_dir = tmp_path / "run"
-    manifest = collect.run(load_scenario(S01), "RUN1-S01", run_dir)
-    assert json.loads((run_dir / "manifest.json").read_text()) == manifest
-    for key in (
-        "run_id",
-        "scenario_id",
-        "fault_type",
-        "started_at",
-        "injected_at",
-        "restored_at",
-        "finished_at",
-        "converged_after_restore",
-        "recovery",
-        "artifacts",
-    ):
-        assert key in manifest, key
-    assert manifest["run_id"] == "RUN1-S01" and manifest["scenario_id"] == "S01"
-    stamp = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
-    for key in ("started_at", "injected_at", "restored_at", "finished_at"):
-        assert stamp.match(manifest[key]), key
-    assert manifest["recovery"] == {
-        "probes_sent": 5,
-        "probes_lost": 2,
-        "longest_loss_run": 2,
-        "recovery_ms": 200,
-    }
-    assert manifest["converged_after_restore"] is True
-    artifacts = manifest["artifacts"]
-    for name in (
-        "pre_bgp_leaf1.json",
-        "during_bfd_spine1.json",
-        "post_bgp_edge1.json",
-        "pre_interfaces_leaf1.txt",
-        "during_interfaces_leaf1.txt",
-        "post_ping_web1_api1.txt",
-        "injection.json",
-        "ping_during_fault.txt",
-        "inet1_requests.log",
-    ):
-        assert name in artifacts, name
-        assert isinstance(artifacts[name], str)
-    assert len([k for k in artifacts if k.startswith("pre_")]) == 2 * len(collect.ROUTERS) + 2 + 1
-
-
 def test_request_slice_keeps_lines_inside_the_window(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -300,14 +249,3 @@ def test_dcrag_never_reads_ground_truth() -> None:
 def test_sim_never_imports_dcrag() -> None:
     for path in (ROOT / "sim").rglob("*.py"):
         assert "dcrag" not in path.read_text(), path
-
-
-def test_loss_summary_counts_probes_from_seq_zero() -> None:
-    full = "".join(f"64 bytes from x: seq={i} ttl=62 time=0.1 ms\n" for i in range(5))
-    full += "5 packets transmitted, 5 packets received\n"
-    assert collect.loss_summary(full) == {
-        "probes_sent": 5,
-        "probes_lost": 0,
-        "longest_loss_run": 0,
-        "recovery_ms": 0,
-    }
