@@ -1,6 +1,6 @@
 # Audit of the repository (P6)
 
-Six auditors worked on separate read-only copies of `main` (d33741d). None was told that earlier checks had passed. Other agents then tried to disprove each finding with their own scripts. "Severity" is the one after that second round. No model was called and nothing was changed on the lab.
+Six auditors worked on separate read-only copies of `main` (f51e75a). None was told that earlier checks had passed. Other agents then tried to disprove each finding with their own scripts. "Severity" is the one after that second round. No model was called and nothing was changed on the lab.
 
 Nobody found a wrong number in the published P4 result tables, a wrong injected fault in a label, or a published answer accepted because of a bug.
 

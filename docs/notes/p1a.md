@@ -130,9 +130,9 @@ Success: no issues found in 6 source files   (mypy)
 
 ## Commits
 
-- 450b902 chore(images): pin service images and record digests
-- 2254972 feat(services): nginx, FastAPI, PostgreSQL, db1 firewall, edge NAT and inet1 loop
-- f4d0c86 test(p1a): generator output checks for services, firewall, NAT and traffic
+- 78c5c32 chore(images): pin service images and record digests
+- 781c0e6 feat(services): nginx, FastAPI, PostgreSQL, db1 firewall, edge NAT and inet1 loop
+- 40eceab test(p1a): generator output checks for services, firewall, NAT and traffic
 - docs(notes): this file and `docs/notes/blocker.md`
 
 Not pushed. Not tagged.
@@ -143,9 +143,9 @@ Finding 1 (edge forward chain) is not applied. `docs/notes/conflicts.md` explain
 
 Commits on this pass:
 
-- cfed506 fix(hosts): fail fast in setup scripts, fail closed on db1 firewall
-- cc27a3e docs(plan): update host-image line and edge forward policy
-- 318ee10 test(p1a): regression tests for review findings
+- e12e934 fix(hosts): fail fast in setup scripts, fail closed on db1 firewall
+- 235da9e docs(plan): update host-image line and edge forward policy
+- e80e860 test(p1a): regression tests for review findings
 - docs(notes): this section and `docs/notes/conflicts.md`
 
 Gate output, verbatim:
