@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from sim import collect, ground_truth
-from sim.inject import ScenarioError, load_scenario
+from sim.inject import LabNotCleanError, ScenarioError, load_scenario
 
 
 def new_run_id(scenario_id: str) -> str:
@@ -38,7 +38,11 @@ def main(argv: list[str]) -> int:
     except (ScenarioError, OSError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2
-    return 0 if execute(scenario)["status"] == "ok" else 1
+    try:
+        return 0 if execute(scenario)["status"] == "ok" else 1
+    except LabNotCleanError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

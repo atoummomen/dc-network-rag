@@ -14,7 +14,7 @@ import yaml
 
 from dcrag.events import change_events
 from dcrag.rules import diagnose_by_rules
-from sim import collect, faults, run, run_all
+from sim import collect, faults, probe, recovery, run, run_all
 from sim.inject import FAULT_TYPES, RestoreError, inject_fault, load_scenario
 
 SCENARIOS = Path(__file__).resolve().parents[1] / "sim" / "scenarios"
@@ -259,8 +259,40 @@ def test_a_first_signal_during_the_restore_does_not_stop_it(lab: Lab, sig: signa
             os.kill(os.getpid(), sig)
 
     lab.hook = kill
-    collect.run(scenario("S03"), "RUN", collect.RUNS / "RUN")
+    with pytest.raises(SystemExit) as stop:  # after the restore, so that run_all stops too
+        collect.run(scenario("S03"), "RUN", collect.RUNS / "RUN")
+    assert stop.value.code == 128 + sig
     assert lab.state() == clean
+
+
+@pytest.mark.parametrize("signals", [1, 2, 5])
+def test_probes_stop_even_when_their_cleanup_is_interrupted(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch, signals: int
+) -> None:
+    monkeypatch.setattr(collect, "start_probes", lambda m: m.update(path_exercised=True))
+    left = [signals]
+
+    def kill(cmd: str) -> None:
+        if "p1b1-$SP.ncpid" in cmd and left[0]:  # while the flows are being stopped
+            left[0] -= 1
+            os.kill(os.getpid(), signal.SIGINT)
+
+    lab.hook = kill
+    with pytest.raises(SystemExit):
+        collect.run(scenario("S01"), "RUN", collect.RUNS / "RUN")
+    for port in probe.FLOW_PORTS:
+        assert any(f"SP={port}" in c and "ncpid" in c and "kill" in c for c in lab.log), port
+    assert any("pkill -f '[p]1b1-rx.py'" in c for c in lab.log)
+
+
+def test_a_dirty_lab_is_explained_without_a_traceback(
+    lab: Lab, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lab.nat = False
+    assert run.main(["run", str(SCENARIOS / "S02.yaml")]) == 1
+    assert run_all.main(["x", "test"]) == 1
+    assert recovery.main() == 1
+    assert capsys.readouterr().err.count("make down") == 3
 
 
 def test_signal_handlers_are_put_back(lab: Lab) -> None:

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from sim import collect
-from sim.inject import load_scenario, utc_now
+from sim.inject import LabNotCleanError, load_scenario, utc_now
 
 TARGET_MS = 2000
 SCENARIO = Path(__file__).with_name("scenarios") / "S01.yaml"
@@ -16,7 +16,11 @@ SCENARIO = Path(__file__).with_name("scenarios") / "S01.yaml"
 
 def main() -> int:
     run_id = f"recovery-{utc_now().replace(':', '')}"
-    manifest = collect.run(load_scenario(SCENARIO), run_id, collect.RUNS / run_id)
+    try:
+        manifest = collect.run(load_scenario(SCENARIO), run_id, collect.RUNS / run_id)
+    except LabNotCleanError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 1
     print(f"manifest: {collect.RUNS / run_id / 'manifest.json'}")
     if manifest["status"] != "ok":
         print(f"path_exercised: {manifest['path_exercised']} {manifest.get('invalid_reasons', '')}")

@@ -171,6 +171,13 @@ def test_analyze_reports_the_longest_gap_of_any_flow() -> None:
     assert out["recovery_ms"] == 200
 
 
+@pytest.mark.parametrize("sent", [{41001: 0, 41002: 0}, {41001: 40, 41002: 150}])
+def test_a_flow_that_died_is_not_a_recovery_of_zero(sent: dict[int, int]) -> None:
+    received = [(port, seq) for port, n in sent.items() for seq in range(n)]
+    with pytest.raises(RuntimeError, match="41001"):
+        probe.analyze(sent, received)
+
+
 def test_probe_that_never_crosses_eth1_is_invalid_not_zero_recovery(
     lab: Callable[..., FakeLab], tmp_path: Path
 ) -> None:

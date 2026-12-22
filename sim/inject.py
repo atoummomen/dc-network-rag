@@ -44,6 +44,10 @@ class ScenarioError(ValueError):
     pass
 
 
+class LabNotCleanError(RuntimeError):
+    """The lab was not healthy before the run, so nothing was injected."""
+
+
 class RestoreError(RuntimeError):
     """The lab may still carry the fault."""
 
@@ -87,25 +91,44 @@ class Interrupted(SystemExit):
     """A signal, raised as an exception so that the restore still runs."""
 
 
+_held: list[int] = []  # signals that arrived while they had to wait
+
+
+def _hold(signum: int, frame: object) -> None:
+    _held.append(signum)
+
+
 def _mute() -> None:
+    """From here on signals wait. inject_fault raises them after the restore."""
     for sig in SIGNALS:
-        signal.signal(sig, signal.SIG_IGN)
+        signal.signal(sig, _hold)
 
 
 def _interrupt(signum: int, frame: object) -> None:
-    _mute()  # one signal is enough: more of them must not stop the restore
+    _mute()  # one signal is enough: more of them must not stop the restore or the cleanup
     raise Interrupted(128 + signum)
 
 
 @contextlib.contextmanager
 def interruptible() -> Iterator[None]:
-    """Turn Ctrl-C, SIGTERM and a closed terminal into Interrupted inside the block."""
-    before = {sig: signal.signal(sig, _interrupt) for sig in SIGNALS}
+    """Turn Ctrl-C, SIGTERM and a closed terminal into Interrupted inside the block.
+
+    When a nested block fails, signals stay muted until the outer block has cleaned up.
+    """
+    before = {sig: signal.getsignal(sig) for sig in SIGNALS}
+    nested = before[signal.SIGINT] in (_interrupt, _hold)
+    if not nested:
+        _held.clear()
+    for sig in SIGNALS:
+        signal.signal(sig, _interrupt)
+    failed = True
     try:
         yield
+        failed = False
     finally:
-        for sig, handler in before.items():
-            signal.signal(sig, handler)
+        if not (nested and failed):
+            for sig, handler in before.items():
+                signal.signal(sig, handler)
 
 
 @contextlib.contextmanager
@@ -172,3 +195,5 @@ def inject_fault(scenario: dict[str, Any], run_dir: Path) -> Iterator[dict[str, 
             restore()
         check_healthy("after")
         save("injection.json", json.dumps(record, indent=2) + "\n")
+        if _held:
+            raise Interrupted(128 + _held[0])

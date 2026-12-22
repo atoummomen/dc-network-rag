@@ -90,6 +90,10 @@ def longest_run(numbers: Iterable[int]) -> int:
 
 def analyze(sent: dict[int, int], received: list[tuple[int, int]]) -> dict[str, Any]:
     """Loss and longest gap per flow. Recovery is the longest gap of any flow."""
+    most = max(sent.values())
+    dead = [port for port, n in sent.items() if n < 0.8 * most or n == 0]
+    if dead:  # a sender that stopped loses nothing, which would look like a perfect recovery
+        raise RuntimeError(f"probe flows {dead} stopped early: sent {sent}")
     flows: dict[str, dict[str, int]] = {}
     for sport, n in sent.items():
         got = {seq for port, seq in received if port == sport}

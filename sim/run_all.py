@@ -13,7 +13,7 @@ from typing import Any
 import yaml
 
 from sim import collect, ground_truth
-from sim.inject import load_scenario
+from sim.inject import LabNotCleanError, load_scenario
 from sim.run import execute, new_run_id
 
 SCENARIOS = Path(__file__).with_name("scenarios")
@@ -79,7 +79,11 @@ def main(argv: list[str]) -> int:
     if name not in SETS:
         print(f"usage: python -m sim.run_all {'|'.join(SETS)}", file=sys.stderr)
         return 2
-    done = [execute(load_scenario(SCENARIOS / f"{sid}.yaml")) for sid in SETS[name]]
+    try:
+        done = [execute(load_scenario(SCENARIOS / f"{sid}.yaml")) for sid in SETS[name]]
+    except LabNotCleanError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 1
     if name == "dev" and done[0]["status"] == "ok":
         run_id = new_run_id("S06")
         done.append(derive_s06(collect.RUNS / done[0]["run_id"], run_id, collect.RUNS / run_id))

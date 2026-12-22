@@ -11,7 +11,7 @@ from typing import Any
 
 from sim import probe
 from sim.faults import BFD_RANGE_MS, LAB, bfd_in_range, docker, lab_problems, must
-from sim.inject import RestoreError, inject_fault, interruptible, utc_now
+from sim.inject import LabNotCleanError, RestoreError, inject_fault, interruptible, utc_now
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "data" / "runs"
@@ -195,7 +195,10 @@ def _collect(scenario: dict[str, Any], run_dir: Path, manifest: dict[str, Any]) 
     if not wait_converged()[0]:
         problems.append("not every BGP and BFD session is up")
     if problems:
-        raise RuntimeError("the lab is not clean, restore it first: " + "; ".join(problems))
+        raise LabNotCleanError(
+            f"the lab is not clean: {'; '.join(problems)}. "
+            "Undo it by hand, or redeploy with make down and make up."
+        )
     artifacts = manifest["artifacts"]
     artifacts.update(snapshot(run_dir, "pre"))
 
@@ -223,8 +226,9 @@ def _collect(scenario: dict[str, Any], run_dir: Path, manifest: dict[str, Any]) 
         converged, converged_after = wait_converged()
 
         if probing:
-            probes_running = False
-            analysis = probe.analyze(*stop_probes())
+            sent, received = stop_probes()
+            probes_running = False  # only now: an interrupted stop is done again below
+            analysis = probe.analyze(sent, received)
             (run_dir / "probe_loss.json").write_text(json.dumps(analysis, indent=2) + "\n")
             artifacts["probe_loss.json"] = _rel(run_dir / "probe_loss.json")
             manifest["flows"] = analysis["flows"]
