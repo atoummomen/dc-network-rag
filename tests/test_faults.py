@@ -250,6 +250,19 @@ def test_more_signals_during_the_restore_do_not_stop_it(lab: Lab, sig: signal.Si
     assert lab.state() == clean
 
 
+@pytest.mark.parametrize("sig", INTERRUPTS)
+def test_a_first_signal_during_the_restore_does_not_stop_it(lab: Lab, sig: signal.Signals) -> None:
+    clean = lab.state()
+
+    def kill(cmd: str) -> None:
+        if "eth1 mtu 9500" in cmd:  # the restore has begun, eth2 is still at 1400
+            os.kill(os.getpid(), sig)
+
+    lab.hook = kill
+    collect.run(scenario("S03"), "RUN", collect.RUNS / "RUN")
+    assert lab.state() == clean
+
+
 def test_signal_handlers_are_put_back(lab: Lab) -> None:
     before = [signal.getsignal(s) for s in INTERRUPTS]
     run.execute(scenario("S02"))
