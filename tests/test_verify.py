@@ -4,10 +4,7 @@ import subprocess
 import time
 from pathlib import Path
 
-import pytest
-
 VERIFY = Path(__file__).resolve().parents[1] / "scripts" / "verify.sh"
-needs_jq = pytest.mark.skipif(shutil.which("jq") is None, reason="verify.sh needs jq")
 
 # Fake docker: every check passes once CONVERGE_AFTER seconds have passed since the first call.
 # CONVERGE_AFTER=-1 never converges.
@@ -40,6 +37,7 @@ esac
 def run_verify(
     tmp_path: Path, converge_after: int, deadline: int
 ) -> tuple[subprocess.CompletedProcess[str], float]:
+    assert shutil.which("jq"), "verify.sh needs jq: install it, these tests must not be skipped"
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     docker = bin_dir / "docker"
@@ -60,7 +58,6 @@ def run_verify(
     return proc, time.monotonic() - t0
 
 
-@needs_jq
 def test_verify_waits_for_convergence_then_passes(tmp_path: Path) -> None:
     proc, elapsed = run_verify(tmp_path, converge_after=3, deadline=30)
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -68,7 +65,6 @@ def test_verify_waits_for_convergence_then_passes(tmp_path: Path) -> None:
     assert elapsed >= 2, elapsed
 
 
-@needs_jq
 def test_verify_fails_at_deadline_when_link_never_converges(tmp_path: Path) -> None:
     proc, elapsed = run_verify(tmp_path, converge_after=-1, deadline=3)
     assert proc.returncode == 1, proc.stdout + proc.stderr
