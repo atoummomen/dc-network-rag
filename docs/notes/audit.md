@@ -39,7 +39,7 @@ Status: **fixed**, **text** (a claim was corrected), **open** (needs the lab, ne
 
 | ID | Finding | Verdict | Severity | Status |
 |---|---|---|---|---|
-| N1 | Flows were calibrated on one socket and measured on another, so their uplink labels are not valid | CONFIRMED | medium | fixed, open: measure again |
+| N1 | Flows were calibrated on one socket and measured on another, so their uplink labels are not valid | CONFIRMED | medium | fixed; measured again on 2026-12-22 |
 | N2 | "Recovery 0 ms" covers one direction and one failure | CONFIRMED | low to medium | text, open |
 | N3 | BFD never brought BGP down: on veth the other end loses carrier first | CONFIRMED | medium | text |
 | N4 | The MTU fault is tested only in the direction where the sender gets an ICMP error | CONFIRMED | medium | text, open |
@@ -128,18 +128,20 @@ One more agent looked only at the changes. It found nothing of high severity. Ea
 | R8 | `.env` with a space after "=" was read wrongly | low | fixed (caused by the fix of F11) |
 | R9 | An abstention with a bad quote counted under "valid citations" | low | fixed |
 | R10 | A dirty lab was refused without saying what to do | low | fixed |
-| R11 | Answers from a new eval run are not part of replay | low | open: replay covers the P4 answers only |
+| R11 | Answers from a new eval run are not part of replay | low | fixed: replay checks the P4 system and the current code |
 | R12 | This file had no section about the tests | low | fixed |
 
-## Open: what the owner can run
+## Run by the owner on 2026-12-22
 
-These need the lab or new model calls. The lab must be deployed from this branch's configuration, which has not changed.
+All of these were run. The results are in `docs/notes/p6.md`.
 
 | For | Command | What it tells |
 |---|---|---|
 | N1, N2, all changed injector code | `make verify && make s01 && make recovery` | whether the new probes and checks work on the real lab, and a valid gap for web1 to api1 |
 | F1 to F10 on the real lab | `make run-all && make run-test && make verify` | every scenario with the new checks. Do not run `make freeze` afterwards if the published evidence should stay |
 | L1, L3, R2: answers from the current code | `make eval-dev`, then `make eval-test` | new model results: 26 calls. The test set is known now, so they are not held-out results |
+
+## Still open
 
 These need a decision or new work first, so there is no command yet:
 
@@ -151,7 +153,7 @@ These need a decision or new work first, so there is no command yet:
 
 ## What nobody covered
 
-- Any fault, probe or recovery run on the real lab after the changes. The new injector code has only run against a fake lab.
+- An interrupted or failed restore on the real lab. The normal runs of 2026-12-22 passed there, but these paths have only run against a fake lab.
 - Docker commands that hang: there is no timeout, so a restore could wait for ever.
 - The CI workflow on GitHub, and how the Mermaid diagram looks.
 - Whether the pinned packages can still be installed when the nodes start.

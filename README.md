@@ -4,7 +4,7 @@ This project injects faults into a small data center network, collects evidence 
 
 The network runs in containers with [containerlab](https://containerlab.dev). The routers run FRRouting. A tool breaks one thing at a time, saves the state of the devices before, during and after, and restores the network.
 
-On a test set of 6 incidents, both methods got all of them right. A system that never answers gets 3 of 6. The set is small and similar to the development set, so read the [limitations](#limitations) with the results.
+With the current code, on a test set of 6 incidents, the rules got 6 right and the model 5: it reported a firewall fault in a healthy network. An earlier version of the system got 6 of 6 with both methods, when the test set was still held out. A system that never answers gets 3 of 6. The set is small and similar to the development set, so read the [limitations](#limitations) with the results.
 
 ## How it works
 
@@ -67,13 +67,13 @@ inet1 requests `http://192.0.2.1/api/items` about once per second. The request p
 
 ## Results
 
-The diagnosis tables describe the system as it was when the answers were given (tag `p4-done`). An audit later changed what the model sees, so the current code has not been scored with a model yet, and the test set is no longer unseen. See [docs/notes/p6.md](docs/notes/p6.md).
+There are two systems. The **P4 system** (tag `p4-done`) answered while the test set was held out. An audit then changed what the model sees. The **current code** was evaluated on 2026-12-22, when the test set was no longer held out. Each incident was asked once per model in each system. Details are in [docs/notes/p6.md](docs/notes/p6.md).
 
-"Always abstain" is what a system that never answers would score. "Top-1" counts a right fault type and node, or a right abstention. "Valid citations" counts the replies that name a cause and quote text that is really in the evidence.
+"Always abstain" is what a system that never answers would score. "Top-1" counts a right fault type and node, or a right abstention. "Valid citations" counts the replies that name a cause and quote text that is really in the evidence. A wrong diagnosis can have a valid citation.
 
-### Test set
+The test set has 6 incidents: 3 faults and 3 healthy runs. The development set has 10. The rules were written from the development set, the P4 prompt was revised once on it, and the model was selected on it.
 
-6 incidents: 3 faults and 3 healthy runs. The model answered each of them once, after the prompt, rules and retrieval were frozen.
+### P4 system: test set
 
 | Method | Fault type | Node | Interface | Top-1 | Correct abstention | False diagnosis, healthy | Valid JSON | Valid citations | Median latency |
 |---|---|---|---|---|---|---|---|---|---|
@@ -81,9 +81,7 @@ The diagnosis tables describe the system as it was when the answers were given (
 | rules | 3/3 | 3/3 | 3/3 | 6/6 | 3/3 | 0/3 | n/a | n/a | n/a |
 | gemini-3.5-flash-lite | 3/3 | 3/3 | 3/3 | 6/6 | 3/3 | 0/3 | 6/6 | 3/3 | 1.30 s |
 
-### Development set
-
-10 incidents. The rules were written from these, the prompt was revised once on them, and the model was selected on them.
+### P4 system: development set
 
 | Method | Fault type | Node | Interface | Top-1 | Correct abstention | False diagnosis, healthy | Valid JSON | Valid citations | Median latency |
 |---|---|---|---|---|---|---|---|---|---|
@@ -93,6 +91,35 @@ The diagnosis tables describe the system as it was when the answers were given (
 | gemini-3.1-flash-lite | 4/6 | 4/6 | 4/6 | 7/10 | 3/4 | 0/3 | 10/10 | 5/6 | 1.61 s |
 
 gemini-3.1-flash-lite wrongly blamed spine1 in S06, where the right answer is to abstain. gemini-3.8-flash was not evaluated: its free tier allows 20 requests per day, and it answered 3 of 10 incidents before the limit.
+
+### Current code: test set
+
+Evaluated on 2026-12-22. The test set is no longer held out. Each incident was asked once.
+
+| Method | Fault type | Node | Interface | Top-1 | Correct abstention | False diagnosis, healthy | Valid JSON | Valid citations | Median latency |
+|---|---|---|---|---|---|---|---|---|---|
+| always abstain | 0/3 | 0/3 | 0/3 | 3/6 | 3/3 | 0/3 | n/a | n/a | n/a |
+| rules | 3/3 | 3/3 | 3/3 | 6/6 | 3/3 | 0/3 | n/a | n/a | n/a |
+| gemini-3.5-flash-lite | 3/3 | 3/3 | 3/3 | 5/6 | 2/3 | 1/3 | 6/6 | 4/4 | 5.11 s |
+
+On the test set the rules scored 6/6 and gemini-3.5-flash-lite 5/6. The model diagnosed one healthy incident, `d68dbd36cb73`, as `firewall_drop` on db1. Its only citation is the quote `tcp dport 5432 drop` from `during_nft_db1.txt#0`. The quote is real, but that rule is part of the normal configuration, and the line above it lets api1 in. The cause of the mistake is not known.
+
+### Current code: development set
+
+Evaluated on 2026-12-22. Each incident was asked once per model.
+
+| Method | Fault type | Node | Interface | Top-1 | Correct abstention | False diagnosis, healthy | Valid JSON | Valid citations | Median latency |
+|---|---|---|---|---|---|---|---|---|---|
+| always abstain | 0/6 | 0/6 | 0/6 | 4/10 | 4/4 | 0/3 | n/a | n/a | n/a |
+| rules | 6/6 | 6/6 | 6/6 | 10/10 | 4/4 | 0/3 | n/a | n/a | n/a |
+| gemini-3.5-flash-lite | 6/6 | 6/6 | 6/6 | 10/10 | 4/4 | 0/3 | 10/10 | 6/6 | 1.11 s |
+| gemini-3.1-flash-lite | 6/6 | 6/6 | 6/6 | 9/10 | 3/4 | 1/3 | 10/10 | 7/7 | 1.00 s |
+
+gemini-3.1-flash-lite made the same mistake with the same quote on one healthy incident.
+
+### Failover
+
+When leaf1 loses its own eth1, traffic from web1 to api1 recovers in 0 ms: 8 UDP flows with a probe every 100 ms lost nothing. This is local failover on the device that sees the link go down. The other direction and a failure on the far side were not measured.
 
 ### Retrieval
 
@@ -111,7 +138,7 @@ A separate experiment: 20 questions, each with one expected file, searched insid
 
 ### Without the lab
 
-You need [uv](https://docs.astral.sh/uv/), make, git and jq. `make replay` rebuilds both diagnosis tables from the committed evidence and the saved model answers, and fails if this README differs. It needs no API key, and no network after `uv sync`.
+You need [uv](https://docs.astral.sh/uv/), make, git and jq. `make replay` rebuilds the diagnosis tables of both systems from the committed evidence and the saved model answers, and fails if this README differs. It needs no API key, and no network after `uv sync`.
 
 ```bash
 uv sync
@@ -152,15 +179,16 @@ make ask INCIDENT=4a4ba40dd6e2 Q="Why did the BGP session drop?"
 - The test set has 6 incidents: 3 faults and 3 healthy runs. A perfect score on it says little about accuracy in general.
 - Test faults are the same types as the development faults, on other devices. Firewall and NAT faults are in the development set only.
 - The rules were committed 13 seconds after the first of the six test runs started. The author reports not having read any test output by then; the history cannot prove this.
-- The prompt and the retrieval changed after the test evidence was committed, for reasons found on the development set. No test answer existed at that time; the history cannot prove that nobody looked at the evidence.
-- The model adds no accuracy over the rules. It receives the change events, which nearly name the cause. What it adds is a cited answer to a question in plain language.
+- P4 system: the prompt and the retrieval changed after the test evidence was committed, for reasons found on the development set. No test answer existed at that time; the history cannot prove that nobody looked at the evidence.
+- Current code: the retrieval changed again after the test results were known, so its test score is not a held-out result.
+- The model adds no accuracy over the rules, and with the current code it was worse by one test incident. It receives the change events, which nearly name the cause. What it adds is a cited answer to a question in plain language.
 - Healthy runs have no change events at all, so "no events" separates them perfectly. A harmless change was never tested, and the rules would call an interface that was shut on purpose a fault.
 - For the MTU and NAT faults the evidence holds only the changed setting. The failing ping and the wrong source address are checked by the injector and are not in the evidence.
 - The test faults reuse the values of the development faults (AS 65009, MTU 1400).
 - "Interface down" is an administrative shutdown. A cut cable, with no carrier on both ends, gives an abstention.
 - The MTU fault is tested from the leaf outwards, where the sender gets an ICMP error. The other direction, where large packets disappear silently, is not tested.
 - Abstaining on partial evidence was tested on one incident (S06), and one sentence of the prompt was written because of it.
-- With the final prompt each incident was asked once, so stability was not measured. Revising the prompt once changed the outcome of 2 of 10 development incidents for the selected model.
+- In both systems each incident was asked once, so stability was not measured. The difference between the two on the test set is one incident. Revising the prompt once changed the outcome of 2 of 10 development incidents for the selected model.
 - Whether retrieval helps was not measured: there is no run with the change events alone.
 - Retrieval for diagnosis is guided by the diff: files that changed come first. Its results cannot be compared with the retrieval table.
 - The device filter in the retrieval table uses the correct device from the answer key. Those rows are an upper bound.

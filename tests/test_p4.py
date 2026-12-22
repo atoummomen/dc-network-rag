@@ -580,7 +580,7 @@ def test_replay_accepts_the_published_documents() -> None:
 
 
 @pytest.mark.parametrize("document", [0, 1])
-@pytest.mark.parametrize("change", ["row", "swap", "prose row"])
+@pytest.mark.parametrize("change", ["row", "current row", "swap", "prose row"])
 def test_replay_notices_a_changed_document(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, document: int, change: str
 ) -> None:
@@ -588,15 +588,26 @@ def test_replay_notices_a_changed_document(
     rules = [ln for ln in text.splitlines() if ln.startswith("| rules |")]
     if change == "row":
         text = text.replace(rules[0], rules[0].replace("6/6", "5/6"))
+    elif change == "current row":
+        head, current = text.split("### Current code: test set")
+        text = head + "### Current code: test set" + current.replace("| 5/6 |", "| 6/6 |", 1)
     elif change == "swap":
-        text = text.replace("### Test set", "### X").replace("### Development set", "### Test set")
-        text = text.replace("### X", "### Development set")
+        text = text.replace("### P4 system:", "### X:").replace(
+            "### Current code:", "### P4 system:"
+        )
+        text = text.replace("### X:", "### Current code:")
     else:
         text = text.replace(rules[0], f"{rules[0]}\n{rules[1]}")
     edited = tmp_path / "edited.md"
     edited.write_text(text)
     monkeypatch.setattr("evaluation.diagnose.DOCUMENTS", (edited,))
     assert replay() == 1
+
+
+def test_replay_stops_when_the_prompt_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("dcrag.diagnose.SYSTEM", "another prompt")
+    with pytest.raises(SystemExit, match="is not saved"):
+        replay()
 
 
 @pytest.mark.parametrize("field", ["fault_type", "node", "interface"])

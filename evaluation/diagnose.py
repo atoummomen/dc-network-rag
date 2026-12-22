@@ -1,8 +1,8 @@
 """Score the rule baseline and the LLM on a frozen set.
 
 dev: compare the candidate models and print the best one. test: score the selected model once.
-Labels are read only after every incident has its answer. replay: rebuild both tables from the saved
-responses, without a key. Usage: python -m evaluation.diagnose dev|test|replay
+Labels are read only after every incident has its answer. replay: rebuild the tables of the P4 system
+and of the current code from the saved responses, without a key. Usage: python -m evaluation.diagnose dev|test|replay
 """
 
 import json
@@ -16,7 +16,7 @@ from typing import Any
 from dcrag.config import CORPUS, LLM_CANDIDATES, LLM_MODEL, RESPONSES, ROOT
 from dcrag.diagnose import ABSTAIN, Answer, diagnose, incident_chunks, validate
 from dcrag.events import change_events
-from dcrag.llm import Client, Gemini, LLMError, QuotaError, read_saved
+from dcrag.llm import Client, Gemini, LLMError, QuotaError, _cache_path, read_saved
 from dcrag.rules import diagnose_by_rules
 from evaluation.freeze import LABELS
 
@@ -188,31 +188,47 @@ def saved_answer(model: str, incident: str, saved: dict[str, Any]) -> Answer:
     return validate(reply["content"], [known[c] for c in saved["chunks"]], reply["latency_s"])
 
 
+class Saved:
+    """Answers the requests of the current code from the saved responses, never from the network."""
+
+    def complete(self, body: dict[str, Any], incident: str) -> dict[str, Any]:
+        path = _cache_path(body, incident)
+        if not path.exists():
+            raise SystemExit(f"{path.name} is not saved: the prompt changed since the last eval")
+        return read_saved(path)
+
+
 def section(document: str, heading: str) -> str:
     """The text under a heading, up to the next one."""
     return document.partition(f"\n### {heading}\n")[2].partition("\n#")[0]
 
 
 def replay() -> int:
-    """Rebuild the published tables from the saved P4 answers, and check every document."""
+    """Rebuild the published tables from the saved answers, and check every document."""
     inputs = json.loads(P4_INPUTS.read_text())
     wrong = []
-    for name, heading in (("test", "Test set"), ("dev", "Development set")):
-        runs = {
-            model: {i: saved_answer(model, i, saved[i]) for i in incidents_of(name)}
+    for name, title in (("test", "test set"), ("dev", "development set")):
+        incidents = incidents_of(name)
+        p4 = {
+            model: {i: saved_answer(model, i, saved[i]) for i in incidents}
             for model, saved in inputs.items()
-            if set(incidents_of(name)) <= set(saved)
+            if set(incidents) <= set(saved)
         }
-        text = table(name, runs)
-        print()
-        for path in DOCUMENTS:
-            shown = [ln for ln in section(path.read_text(), heading).splitlines() if ln[:1] == "|"]
-            if shown != text.splitlines():
-                wrong.append(f"{path.name}, {heading}")
+        models = LLM_CANDIDATES if name == "dev" else (LLM_MODEL,)
+        current = {m: {i: diagnose(Saved(), m, i) for i in incidents} for m in models}
+        for system, runs in (("P4 system", p4), ("Current code", current)):
+            heading = f"{system}: {title}"
+            print(f"== {heading}\n")
+            text = table(name, runs)
+            print()
+            for path in DOCUMENTS:
+                lines = section(path.read_text(), heading).splitlines()
+                if [ln for ln in lines if ln[:1] == "|"] != text.splitlines():
+                    wrong.append(f"{path.name}, {heading}")
     if wrong:
         print("REPLAY DIFFERS from " + "; ".join(wrong))
         return 1
-    print(f"REPLAY OK: both tables equal {' and '.join(p.name for p in DOCUMENTS)}")
+    print(f"REPLAY OK: all four tables equal {' and '.join(p.name for p in DOCUMENTS)}")
     return 0
 
 

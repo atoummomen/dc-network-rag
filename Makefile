@@ -68,7 +68,7 @@ freeze:
 eval-dev eval-test:
 	uv run python -m evaluation.diagnose $(@:eval-%=%)
 
-# Rebuild the P4 tables from the committed evidence and responses. No key, lab or network.
+# Rebuild the tables of the P4 system and the current code from the committed evidence and responses. No key, lab or network.
 replay:
 	uv run python -m evaluation.diagnose replay
 
