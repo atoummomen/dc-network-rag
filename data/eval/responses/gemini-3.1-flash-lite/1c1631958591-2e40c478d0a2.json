@@ -1,0 +1,29 @@
+{
+  "latency_s": 0.95,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"bgp_remote_as_mismatch\",\n  \"node\": \"leaf3\",\n  \"interface\": \"eth2\",\n  \"citations\": [\n    {\n      \"chunk_id\": \"during_config_leaf3.txt#0\",\n      \"quote\": \"neighbor 10.0.2.4 remote-as 65009\"\n    },\n    {\n      \"chunk_id\": \"frr_leaf3.log#0\",\n      \"quote\": \"2026/12/21 21:32:47 BGP: [HZN6M-XRM1G] %NOTIFICATION: sent to neighbor 10.0.2.4 2/2 (OPEN Message Error/Bad Peer AS) 6 bytes fd e8\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "ErcBCrQBAVjVB3t91nKhWuVWZhhlCPDeEdzkgFU+paBx6g1sOnE5EbCDokO+AeI9vNizQ6QJCpUEEVsoa4HSeYZgPjNrvBSLGo3ksPWxzXamr6CxrHRwGmI84sZeMuwd329kqxuWW0nDSq4AIaO86qS2k3W8Yb/acmFJ+BFfkgFpLPiCQ6X4/Gf5aW2zNJbLFhfbl/7PMrt+Tl8yQlRU3cZ14eUwpDprYeLpgKDAvktIeYFBaMhbJ1bS"
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797942298,
+    "id": "GWwqa87_LKuznsEPk6izqQ0",
+    "model": "gemini-3.1-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 206,
+      "prompt_tokens": 4929,
+      "total_tokens": 5135
+    }
+  }
+}

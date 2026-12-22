@@ -1,0 +1,29 @@
+{
+  "latency_s": 1.05,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"link_failure\",\n  \"node\": \"leaf1\",\n  \"interface\": \"eth1\",\n  \"citations\": [\n    {\n      \"chunk_id\": \"during_interfaces_leaf1.txt#0\",\n      \"quote\": \"373: eth1@if372: <BROADCAST,MULTICAST> mtu 9500 qdisc noqueue state DOWN mode DEFAULT group default\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "ErcBCrQBAVjVB3vRsi7Fpq1D4dmVBAno0r/V1+QDvo/Je4yHiUy7ZFtGl1GlOBpuRNwjp4ZZoCWiZ+8Sq0wzD4rs44i7KkSaGlXOqVRyBWRKMwtf+u5ppLtlP/s1oHR5ctgQ8kUst9qYZyN4YB83zlFssZKbh3Tqy/soIwwxL+wYwdN1ohX+Fyyqyv1PQBuuP7eq1qM5/BiUOOouVee2G4abArkxfy5zUBwWSd2Xm798de7vVA6BKqF+"
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797942297,
+    "id": "GGwqa8moIfewvdIPz7PO6Ak",
+    "model": "gemini-3.1-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 120,
+      "prompt_tokens": 4537,
+      "total_tokens": 4657
+    }
+  }
+}

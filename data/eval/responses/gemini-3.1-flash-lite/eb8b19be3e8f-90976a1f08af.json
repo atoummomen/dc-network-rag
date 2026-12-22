@@ -1,0 +1,29 @@
+{
+  "latency_s": 1.09,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"mtu_mismatch\",\n  \"node\": \"leaf1\",\n  \"interface\": \"eth1,eth2\",\n  \"citations\": [\n    {\n      \"chunk_id\": \"pre_interfaces_leaf1.txt#0\",\n      \"quote\": \"373: eth1@if372: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 9500\"\n    },\n    {\n      \"chunk_id\": \"pre_interfaces_leaf1.txt#0\",\n      \"quote\": \"375: eth2@if374: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 9500\"\n    },\n    {\n      \"chunk_id\": \"during_interfaces_leaf1.txt#0\",\n      \"quote\": \"373: eth1@if372: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1400\"\n    },\n    {\n      \"chunk_id\": \"during_interfaces_leaf1.txt#1\",\n      \"quote\": \"375: eth2@if374: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1400\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "ErcBCrQBAVjVB3thgyGEdl+S1eE/vywOd0h6TQLHcSoY/lqNjNuS+yk9JKpR6jzrQm25VDfctE3t1/SEe/SPdOgFto1Y9NtxQ/P8YUjLn2VRkuK7TKRYQMAUNhH5WQTAhpp1ZUcdvqGZJhjtBO+BA/71gmoCLYymV9vTHJudxLqqoCFUV2CpKQ284k46LQZYeSgeYIJmSRkB4XVoQ9ImvkfSUvpXxcdTGqOZ7bT8MuPA3x5h04L4mFxg"
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797942299,
+    "id": "Gmwqa4rlMLaekdUPgL6S4QI",
+    "model": "gemini-3.1-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 321,
+      "prompt_tokens": 4301,
+      "total_tokens": 4622
+    }
+  }
+}

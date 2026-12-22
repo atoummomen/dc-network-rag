@@ -1,0 +1,29 @@
+{
+  "latency_s": 5.09,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"bgp_remote_as_mismatch\",\n  \"node\": \"leaf1\",\n  \"interface\": \"eth1\",\n  \"citations\": [\n    {\n      \"chunk_id\": \"frr_leaf1.log#0\",\n      \"quote\": \"%ADJCHANGE: neighbor 10.0.1.0(spine1) in vrf default Down Remote AS changed\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "EqQBCqEBAVjVB3s2KChRU8JmSeo9iM5KkMPFbQ/MnTqLE8FGyF5TMZszszzScPXGCK6W2ecO4eEeTwm6IGCiYuR3WTCSrnGN8HyQVrDci+JgCgKkbfzDIkzDwfTS+BZjzuViEpcTWXqGj0j7dDIx+C5Mo4yRZgiU5o0cwVTbLn9jI2v4rH954ADywetQSTj4JSonYuwn3LN/mpVrnzqeY1X9UyGx5AQ="
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797942556,
+    "id": "F20qa9iNHpz7xs0P1p72gAk",
+    "model": "gemini-3.5-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 114,
+      "prompt_tokens": 5164,
+      "total_tokens": 5278
+    }
+  }
+}

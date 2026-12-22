@@ -1,0 +1,29 @@
+{
+  "latency_s": 0.98,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"nat_missing\",\n  \"node\": \"edge1\",\n  \"interface\": null,\n  \"citations\": [\n    {\n      \"chunk_id\": \"pre_nft_edge1.txt#0\",\n      \"quote\": \"oifname \\\"eth3\\\" ip saddr 10.0.0.0/8 masquerade\"\n    },\n    {\n      \"chunk_id\": \"during_nft_edge1.txt#0\",\n      \"quote\": \"chain postrouting {\\n\\t\\ttype nat hook postrouting priority srcnat; policy accept;\\n\\t}\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "ErcBCrQBAVjVB3vMM2YYNGChjAvVVRXNTXNDT6QgbVeThvk2JZZUpZyoxTCwYg1HIxo2EhfOXfZZbgHY3gc6+qEfLbfdr6S/4cn3f/6G+aUWvIwm1xqS0pPStwpk1obbxh6qEivD8nv3kOFUY3gW+UeVr4nqWNDNNy/3YZyLQhkUN9Vau/RWsJfa1zwWZcSoOWrmIlelJh0NkgthS378g80AGQGtW2kuUtEW745AMUujuzXhPvMV2gaN"
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797942301,
+    "id": "HGwqa_m4OuiL7M8PraH72Ag",
+    "model": "gemini-3.1-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 160,
+      "prompt_tokens": 3405,
+      "total_tokens": 3565
+    }
+  }
+}

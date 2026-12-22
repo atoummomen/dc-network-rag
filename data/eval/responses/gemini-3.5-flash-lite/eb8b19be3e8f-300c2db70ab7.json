@@ -1,0 +1,29 @@
+{
+  "latency_s": 1.16,
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "{\n  \"decision\": \"diagnose\",\n  \"fault_type\": \"mtu_mismatch\",\n  \"node\": \"leaf1\",\n  \"interface\": \"eth1,eth2\",\n  \"citations\": [\n    {\n      \"chunk_id\": \"during_interfaces_leaf1.txt#0\",\n      \"quote\": \"mtu 1400\"\n    },\n    {\n      \"chunk_id\": \"during_interfaces_leaf1.txt#1\",\n      \"quote\": \"mtu 1400\"\n    }\n  ]\n}",
+          "extra_content": {
+            "google": {
+              "thought_signature": "EqQBCqEBAVjVB3s7TgqU4YSVZSukrhmxHRyP/VRz/B6g8vmloNEdbiD6XKnrD57QiPvCCHniZpbv8DQ6C8N7HqvtDRmiSys4gqd4irtrSkXZT5/zdsEewCDYLfDqMUuUIB8DHEptbqAnHFmHQHLZJKdV+MXb3ZpDkUjW55RAyiwRLBQioRvlRIz936NPv7gXHa0pc+Pquxr8OZKtngFLltwThITvKBM="
+            }
+          },
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1797942303,
+    "id": "Hmwqa-KUOtOGxN8Pr7Hm-Ao",
+    "model": "gemini-3.5-flash-lite",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 134,
+      "prompt_tokens": 4301,
+      "total_tokens": 4435
+    }
+  }
+}
