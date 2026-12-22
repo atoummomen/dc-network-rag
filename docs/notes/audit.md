@@ -50,7 +50,7 @@ Status: **fixed**, **text** (a claim was corrected), **open** (needs the lab, ne
 | N10 | The management network bypasses the edge policy | REJECTED | low | the PLAN sentence is about edge1, and this traffic never crosses it. It is the normal containerlab management network |
 | N11 | p0.md says staticd does not run; it does | CONFIRMED | low | text |
 | N12 | edge1 keeps announcing a default route when its uplink is down (shown with FRR 10.7.1 in a private namespace) | CONFIRMED | low | accepted: there is only one edge |
-| N13 | Removing BFD from the generated configuration failed no test | CONFIRMED | low | see Tests |
+| N13 | Removing BFD from the generated configuration failed no test | CONFIRMED | low | fixed: see T3 |
 
 ## Failure paths (F)
 
@@ -86,3 +86,74 @@ Status: **fixed**, **text** (a claim was corrected), **open** (needs the lab, ne
 | Q11 | README did not say that Docker must work without sudo | PARTLY CONFIRMED | low | text; jq was listed |
 | Q12 | No run shows whether retrieval helps the diagnosis | CONFIRMED | medium | text, open |
 | Q13 | "Every device", "once per second" were not exact | CONFIRMED | low | text |
+
+## Tests (T)
+
+230 single defects were put into the code of `p5-done`. 89 were caught by the tests, 140 were not, and 1 changed nothing. The verdicts below are for the code after the fixes of the other findings. Only the gaps that could change a result, leak an answer or leave the lab broken were closed.
+
+| ID | Defects that no test noticed | Status |
+|---|---|---|
+| T1, T15 | "During" evidence taken after the restore, or from the wrong command | closed: a whole fake run must lead back to the injected fault |
+| T2 | `make freeze` without its secret and leak checks | closed |
+| T3 | Generated configuration: route-maps, BFD, multipath, VLANs, ASNs, firewall hook | closed: `tests/test_config.py` compares with the values of PLAN |
+| T4 | Convergence checks that always succeed | closed |
+| T5 | `verify.sh` with most of its checks removed | closed: each check fails on its own |
+| T6 | Restore skipped after an interruption | closed |
+| T7 | Citation check loosened | closed |
+| T8 | Replay that never fails, wrong model ranking | closed |
+| T10, T11 | Fault validity limits, side effects of the restore | closed |
+| T12 | S06 that keeps evidence of leaf1, wrong sets in run-all | closed |
+| T13 | Leak guard without some fault names | closed |
+| T16 | Rules that take a repair for a cause | closed |
+| T9 | Retrieval experiment: search depth, device filter, embedding (pooling, mask, prefix) | recall and fusion closed, the rest open |
+| T14 | `make recovery`: target, exit code, `min` instead of `max` | open, except for a flow that died |
+| T17 | LLM client: which errors are retried, 503 reported as quota | open |
+| T18 | Makefile targets, `make ask` output, the probe scripts themselves, the API and the seed data | open |
+
+32 defects of these kinds were put back one at a time into the final code. 31 are caught, and one changes nothing.
+
+## Second audit, of the changed code (R)
+
+One more agent looked only at the changes. It found nothing of high severity. Each finding was reproduced with a failing test before its fix.
+
+| ID | Finding | Severity | Status |
+|---|---|---|---|
+| R1 | Ctrl-C during a restore was lost, and run-all went on injecting faults | medium | fixed (caused by the fix of F2) |
+| R2 | For T02 the changed `remote-as` line never reached the model | medium | fixed (older than the audit; the text of L3 and PLAN was wrong) |
+| R3 | An interruption while the probes stop left some of them running | medium | fixed |
+| R4 | A probe flow that died counted as a recovery of 0 ms | medium | fixed |
+| R5 | One cut or blocked reply removed a model from the evaluation | medium | fixed (caused by the fix of F7) |
+| R6 | "eth1, eth2" was rejected because of the space | low | fixed (caused by the fix of F5) |
+| R7 | The leak guard missed an ID at the start of a line | low | fixed |
+| R8 | `.env` with a space after "=" was read wrongly | low | fixed (caused by the fix of F11) |
+| R9 | An abstention with a bad quote counted under "valid citations" | low | fixed |
+| R10 | A dirty lab was refused without saying what to do | low | fixed |
+| R11 | Answers from a new eval run are not part of replay | low | open: replay covers the P4 answers only |
+| R12 | This file had no section about the tests | low | fixed |
+
+## Open: what the owner can run
+
+These need the lab or new model calls. The lab must be deployed from this branch's configuration, which has not changed.
+
+| For | Command | What it tells |
+|---|---|---|
+| N1, N2, all changed injector code | `make verify && make s01 && make recovery` | whether the new probes and checks work on the real lab, and a valid gap for web1 to api1 |
+| F1 to F10 on the real lab | `make run-all && make run-test && make verify` | every scenario with the new checks. Do not run `make freeze` afterwards if the published evidence should stay |
+| L1, L3, R2: answers from the current code | `make eval-dev`, then `make eval-test` | new model results: 26 calls. The test set is known now, so they are not held-out results |
+
+These need a decision or new work first, so there is no command yet:
+
+- L2: a healthy run with a harmless change.
+- L4, N5: symptoms (failing ping, source address) as evidence.
+- N2, N4: the other direction, a failure on the far side, one without carrier loss.
+- N9: announce the spine loopbacks, and a blackhole route for 10.0.0.0/8 on edge1. Both change the generated configuration and need a redeploy.
+- Q12: answers with the change events alone, to see what retrieval adds.
+
+## What nobody covered
+
+- Any fault, probe or recovery run on the real lab after the changes. The new injector code has only run against a fake lab.
+- Docker commands that hang: there is no timeout, so a restore could wait for ever.
+- The CI workflow on GitHub, and how the Mermaid diagram looks.
+- Whether the pinned packages can still be installed when the nodes start.
+- Two runs at the same time.
+- Whether the 20 retrieval questions ask for the best file.
