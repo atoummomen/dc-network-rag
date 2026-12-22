@@ -89,7 +89,7 @@ Status: **fixed**, **text** (a claim was corrected), **open** (needs the lab, ne
 
 ## Tests (T)
 
-230 single defects were put into the code of `p5-done`. 89 were caught by the tests, 140 were not, and 1 changed nothing. The verdicts are from an agent that put 90 such defects into the code after the fixes of the other findings, before the tests below were written. Only the gaps that could change a result, leak an answer or leave the lab broken were closed.
+230 single defects were put into the code of `p5-done`. 89 were caught by the tests, 140 were not, and 1 changed nothing. The verdicts are from an agent that put more than 90 such defects into the code after the fixes of the other findings, before the tests below were written. Only the gaps that could change a result, leak an answer or leave the lab broken were closed.
 
 | ID | Defects that no test noticed | Verdict | Severity | Status |
 |---|---|---|---|---|
