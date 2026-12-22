@@ -240,13 +240,17 @@ def test_a_signal_during_the_fault_still_restores(lab: Lab, sid: str, sig: signa
 def test_more_signals_during_the_restore_do_not_stop_it(lab: Lab, sig: signal.Signals) -> None:
     clean = lab.state()
 
+    sent = []
+
     def kill(cmd: str) -> None:
-        if lab.state() != clean:  # at every command until the lab is clean again
+        if lab.mtu["eth2"] == "1400":  # both are changed, so the restore needs two commands
+            sent.append(cmd)
             os.kill(os.getpid(), sig)
 
     lab.hook = kill
     with pytest.raises(SystemExit):
         collect.run(scenario("S03"), "RUN", collect.RUNS / "RUN")
+    assert len(sent) >= 2 and "eth1 mtu 9500" in sent[1]
     assert lab.state() == clean
 
 
