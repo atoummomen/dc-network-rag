@@ -98,14 +98,17 @@ class Gemini:
 
 
 def _check(response: httpx.Response) -> None:
-    """A reply that is not a finished answer is an error. Saving it would keep it for ever."""
+    """A payload without a reply is an error. Saving it would keep it for ever.
+
+    A reply that was cut or blocked is the model's answer: it is kept, and scores as invalid.
+    """
     try:
         choice = response.json()["choices"][0]
-        finished = choice["finish_reason"] == "stop" and bool(choice["message"]["content"])
+        answered = bool(choice["finish_reason"]) and isinstance(choice["message"], dict)
     except (ValueError, LookupError, TypeError):
-        finished = False
-    if not finished:
-        raise LLMError(f"HTTP 200 without a finished answer: {_message(response)}")
+        answered = False
+    if not answered:
+        raise LLMError(f"HTTP 200 without a reply: {_message(response)}")
 
 
 def _message(response: httpx.Response) -> str:

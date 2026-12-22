@@ -96,10 +96,8 @@ def score(answers: dict[str, Answer], labels: dict[str, Label]) -> Report:
         abstained=abstained,
         false_healthy=sum(f.decision == "diagnose" for f in healthy),
         invalid_json=sum(a.problem == "invalid_json" for a, _ in pairs),
-        invalid_citation=sum(a.problem == "invalid_citation" for a, _ in pairs),
-        diagnoses=sum(
-            a.final.decision == "diagnose" or a.problem == "invalid_citation" for a, _ in pairs
-        ),
+        invalid_citation=sum(a.named_cause and a.problem == "invalid_citation" for a, _ in pairs),
+        diagnoses=sum(a.named_cause for a, _ in pairs),
         latency_s=median(a.latency_s for a, _ in pairs),
     )
 

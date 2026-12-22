@@ -57,6 +57,7 @@ class Answer:
     problem: str | None = None  # "invalid_json" or "invalid_citation"
     detail: str = ""
     latency_s: float = 0.0
+    named_cause: bool = False  # the reply itself said diagnose, whatever became of it
 
 
 SYSTEM = """You diagnose incidents in a data center network from evidence.
@@ -165,10 +166,12 @@ def validate(raw: str, chunks: list[Chunk], latency_s: float = 0.0) -> Answer:
         reply = Diagnosis.model_validate_json(raw)
     except ValidationError as err:
         return Answer(ABSTAIN, raw, "invalid_json", str(err.errors()[0]["msg"]), latency_s)
-    problem = ungrounded(reply, chunks)
+    if reply.interface:
+        reply.interface = ",".join(part.strip() for part in reply.interface.split(","))
+    problem, named = ungrounded(reply, chunks), reply.decision == "diagnose"
     if problem:
-        return Answer(ABSTAIN, raw, "invalid_citation", problem, latency_s)
-    return Answer(reply, raw, latency_s=latency_s)
+        return Answer(ABSTAIN, raw, "invalid_citation", problem, latency_s, named)
+    return Answer(reply, raw, latency_s=latency_s, named_cause=named)
 
 
 def diagnose(client: Client, model: str, incident: str, question: str = QUESTION) -> Answer:

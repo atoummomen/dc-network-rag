@@ -35,11 +35,28 @@ def test_every_citation_must_hold_exactly() -> None:
         assert validate(reply(*quotes), [CHUNK]).problem == "invalid_citation"
 
 
+def test_a_space_between_interfaces_does_not_cost_the_answer() -> None:
+    text = "device leaf1, during\nmtu 1400"
+    chunk = {"chunk_id": "x#0", "device": "leaf1", "text": text}
+    found = {"decision": "diagnose", "fault_type": "mtu_mismatch", "node": "leaf1"}
+    cited = [{"chunk_id": "x#0", "quote": "mtu 1400"}]
+    raw = json.dumps({**found, "interface": "eth1, eth2", "citations": cited})
+    assert validate(raw, [chunk]).final.interface == "eth1,eth2"
+
+
+def test_an_abstain_with_a_bad_quote_is_not_a_diagnosis() -> None:
+    cited = [{"chunk_id": "nope", "quote": "made up"}]
+    given = validate(json.dumps({"decision": "abstain", "citations": cited}), [CHUNK])
+    assert given.problem == "invalid_citation"
+    assert score({"a": given}, {"a": label("none", None)}).diagnoses == 0
+
+
 def answer(fault: str | None, node: str = "leaf1", problem: str | None = None) -> Answer:
     if fault is None:
-        return Answer(ABSTAIN, problem=problem, latency_s=1)
+        named = problem == "invalid_citation"
+        return Answer(ABSTAIN, problem=problem, latency_s=1, named_cause=named)
     found = {"decision": "diagnose", "fault_type": fault, "node": node}
-    return Answer(Diagnosis.model_validate(found), latency_s=1)
+    return Answer(Diagnosis.model_validate(found), latency_s=1, named_cause=True)
 
 
 def label(fault: str, node: str | None = "leaf1") -> dict[str, Any]:

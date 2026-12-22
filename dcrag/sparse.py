@@ -43,9 +43,13 @@ def _scores(query: str, chunks: list[Chunk]) -> list[float]:
 
 
 def best(query: str, chunks: list[Chunk]) -> Chunk:
-    """The best of a few chunks, even when none of them scores above zero."""
-    scores = _scores(query, chunks)
-    return chunks[scores.index(max(scores))]
+    """The chunk that shares the most different words with the query, the first one on a tie.
+
+    Not BM25: with two chunks, a word in one of them weighs zero and a word in both less than
+    zero, so the worse chunk wins.
+    """
+    words = set(tokenize(query))
+    return max(chunks, key=lambda c: len(words & set(tokenize(c["text"]))))
 
 
 def rank(query: str, chunks: list[Chunk], k: int) -> list[Chunk]:

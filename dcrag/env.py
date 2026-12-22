@@ -4,7 +4,7 @@ import re
 
 from dcrag.config import ROOT
 
-LINE = re.compile(r"""\s*(?:export\s+)?(\w+)=(?:"([^"]*)"|'([^']*)'|(.*?))(?:\s+#.*)?\s*""")
+LINE = re.compile(r"""\s*(?:export\s+)?(\w+)=\s*(?:"([^"]*)"|'([^']*)'|(.*?))(?:\s+#.*)?\s*""")
 
 
 def read_env() -> dict[str, str]:

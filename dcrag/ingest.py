@@ -111,7 +111,7 @@ def chunk_run(
                 "timestamp": log_time(text) if path.suffix == ".log" else None,
                 "text": text,
             }
-            leak = LEAK.search(json.dumps(chunk))
+            leak = LEAK.search("\n".join(map(str, chunk.values())))
             if leak:
                 raise ValueError(f"{path.name} would leak {leak[0]!r} into the index")
             yield chunk

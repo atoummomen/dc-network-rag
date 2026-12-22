@@ -336,7 +336,6 @@ def test_429_gives_up_after_the_last_retry_and_caches_nothing(gemini: Any, tmp_p
         {"json": {"error": {"message": "overloaded"}}},
         {"json": {"choices": []}},
         {"json": {"choices": [{"finish_reason": "stop", "message": None}]}},
-        {"json": {"choices": [{"finish_reason": "length", "message": {"content": '{"de'}}]}},
         {"json": []},
         {"text": "<html>gateway</html>"},
     ],
@@ -348,6 +347,20 @@ def test_a_bad_reply_with_status_200_is_an_error_and_not_cached(
     with pytest.raises(llm.LLMError):
         client.complete({"model": "m"}, "inc")
     assert client.complete({"model": "m"}, "inc")["content"] == "fine"
+
+
+@pytest.mark.parametrize("reason", ["length", "content_filter"])
+def test_a_cut_or_blocked_reply_is_an_answer_that_scores_as_invalid(
+    gemini: Any, reason: str
+) -> None:
+    # At temperature 0 it would come back the same, so the model must lose the point, not the set.
+    message = {"content": '{"de' if reason == "length" else None}
+    choice = {"finish_reason": reason, "message": message}
+    response = httpx.Response(200, json={"choices": [choice]})
+    response.elapsed = timedelta(seconds=1)
+    client, _ = gemini([response])
+    content = client.complete({"model": "m"}, "inc")["content"]
+    assert validate(content, CHUNKS).problem == "invalid_json"
 
 
 def test_retry_after_is_followed_up_to_a_minute(gemini: Any) -> None:
@@ -415,10 +428,10 @@ def test_errors_never_show_the_key(gemini: Any) -> None:
 
 def test_env_file_is_parsed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     (tmp_path / ".env").write_text(
-        '# note=1\nA=x=y\nB="quo # ted"\n\nC=\nD=plain  # a note\nexport E=out\nF=a#b\n'
+        '# note=1\nA=x=y\nB="quo # ted"\n\nC=\nD=plain  # a note\nexport E=out\nF=a#b\nG= x \n'
     )
     monkeypatch.setattr(env, "ROOT", tmp_path)
-    wanted = {"A": "x=y", "B": "quo # ted", "C": "", "D": "plain", "E": "out", "F": "a#b"}
+    wanted = {"A": "x=y", "B": "quo # ted", "C": "", "D": "plain", "E": "out", "F": "a#b", "G": "x"}
     assert env.read_env() == wanted
 
 
@@ -477,10 +490,10 @@ def test_score_counts() -> None:
         "e": label("insufficient_evidence", None, "abstain"),
     }
     answers = {
-        "a": Answer(found("link_failure", "leaf1"), latency_s=1),
-        "b": Answer(found("mtu_mismatch", "leaf2"), latency_s=2),
+        "a": Answer(found("link_failure", "leaf1"), latency_s=1, named_cause=True),
+        "b": Answer(found("mtu_mismatch", "leaf2"), latency_s=2, named_cause=True),
         "c": Answer(ABSTAIN, latency_s=3),
-        "d": Answer(found("nat_missing", "edge1"), latency_s=4),
+        "d": Answer(found("nat_missing", "edge1"), latency_s=4, named_cause=True),
         "e": Answer(ABSTAIN, problem="invalid_json", latency_s=5),
     }
     r = score(answers, labels)
@@ -515,6 +528,16 @@ def test_the_model_never_sees_what_happened_after_the_during_snapshot(incident: 
         clock = (root / f"during_clock_{chunk['device']}.txt").read_text().strip()
         for line in chunk["text"].splitlines():
             assert (log_time(line) or "") <= clock or not chunk["source_file"].endswith(".log")
+
+
+@pytest.mark.parametrize("incident", [i for i, w in LABELS_NOW.items() if w["node"]])
+def test_the_model_sees_every_changed_line(incident: str) -> None:
+    events = change_events(CORPUS / incident)
+    chunks = diagnose.retrieve(diagnose.incident_chunks(incident), diagnose.QUESTION, events)
+    for e in events:
+        if e.kind in ("link", "mtu", "config", "nft") and e.after != "absent":
+            files = [c["text"] for c in chunks if c["source_file"] == e.source_file]
+            assert any(e.subject in text for text in files), e
 
 
 @pytest.mark.parametrize("incident", HEALTHY)
