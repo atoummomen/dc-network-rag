@@ -12,6 +12,8 @@ from typing import Any
 import pytest
 import yaml
 
+from dcrag.events import change_events
+from dcrag.rules import diagnose_by_rules
 from sim import collect, faults, run, run_all
 from sim.inject import FAULT_TYPES, RestoreError, inject_fault, load_scenario
 
@@ -35,6 +37,10 @@ class Lab:
     def __init__(self) -> None:
         self.clock = 0.0
         self.link_up = True
+        self.iface = "eth1"
+        self.node = "leaf1"  # where ip link set was last used
+        self.stuck_polls = 0  # read-backs that still show the link down after a restore
+        self.ignored = ""  # commands with this text do nothing
         self.down_at = 0.0
         self.bfd_delay = 0.9
         self.asn = {"10.0.2.4": "65000", "10.0.1.0": "65000"}
@@ -52,6 +58,17 @@ class Lab:
     def state(self) -> tuple[Any, ...]:
         return (self.link_up, dict(self.asn), dict(self.mtu), list(self.rules), self.nat)
 
+    def flags(self, node: str, iface: str) -> str:
+        """What the two ends of the failed link show: admin down here, no carrier there."""
+        if self.link_up:
+            return "BROADCAST,UP,LOWER_UP"
+        end = next(i for i in faults._routers()[self.node]["ifaces"] if i["name"] == self.iface)
+        if (node, iface) == (self.node, self.iface):
+            return "BROADCAST"
+        peers = {i["name"]: i["peer"] for i in faults._routers().get(node, {}).get("ifaces", [])}
+        lost = node == end["peer"] and peers.get(iface) == self.node
+        return "NO-CARRIER,BROADCAST,UP" if lost else "BROADCAST,UP,LOWER_UP"
+
     def sleep(self, seconds: float) -> None:
         self.clock += seconds
 
@@ -66,6 +83,15 @@ class Lab:
 
     def answer(self, args: list[str], cmd: str) -> tuple[int, str]:
         down = self.symptoms
+        node = next(
+            (a.removeprefix("clab-dc-p0-") for a in args if a.startswith("clab-dc-p0-")), ""
+        )
+        if self.ignored and self.ignored in cmd:
+            return 0, ""
+        if "ip link set" in cmd:
+            self.node = node
+        if "date -u" in cmd:
+            return 0, f"2026-12-21T00:{int(self.clock) // 60:02}:{int(self.clock) % 60:02}Z\n"
         if "container:clab-dc-p0-inet1" in cmd:  # echo_src
             src = "10.10.20.11" if down and not self.nat else self.nat_source
             return 0, f"echo-request source: {src}\n"
@@ -75,16 +101,18 @@ class Lab:
         if " up" in cmd and "ip link set" in cmd:
             self.link_up = self.link_up or not self.broken_restore
         elif "ip link set" in cmd and cmd.endswith(" down"):
-            self.link_up, self.down_at = False, self.clock
+            self.link_up, self.down_at, self.iface = False, self.clock, args[-2]
         elif "ip link set" in cmd:
             self.mtu[args[-3]] = args[-1]
         elif "ip -br link show" in cmd:
-            return 0, f"eth1@if1 {'UP' if self.link_up else 'DOWN'} \n"
+            self.stuck_polls -= self.link_up and self.stuck_polls > 0
+            up = self.link_up and not self.stuck_polls
+            return 0, f"{args[-1]}@if1 {'UP' if up else 'DOWN'} \n"
         elif "ip link show" in cmd:
             names = [args[-1]] if args[-1] in self.mtu else ["eth1", "eth2", "eth3", "eth4"]
-            flags = {n: "UP" if self.link_up or n != "eth1" else "BROADCAST" for n in names}
             return 0, "".join(
-                f"3: {n}@if1: <{flags[n]}> mtu {self.mtu.get(n, '9500')} qdisc noqueue\n"
+                f"3: {n}@if1: <{self.flags(node, n)}> mtu "
+                f"{self.mtu.get(n, '9500') if node == self.node else '9500'} qdisc noqueue\n"
                 for n in names
             )
         elif "remote-as" in cmd:
@@ -118,6 +146,8 @@ class Lab:
         elif "nft -f" in cmd:
             self.nat = True
         elif "list ruleset" in cmd:
+            if node == "db1":
+                return 0, CHAIN_HEAD + "".join(f"{r}\n" for _, r in self.rules) + "}\n}\n"
             return 0, "chain postrouting {\n" + ("masquerade\n" if self.nat else "") + "}\n"
         elif " nc " in cmd:
             refused = self.db_stopped or (down and len(self.rules) > 2)
@@ -347,6 +377,188 @@ def test_a_failed_snapshot_command_ends_the_run(lab: Lab, command: str) -> None:
     assert not collect.TRUTH.exists()
 
 
+@pytest.mark.parametrize("sid", [*BY_FAULT.values(), "S01", "T01", "T02", "T03"])
+def test_the_collected_evidence_leads_back_to_the_fault(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    # From the injector to the rules: the during files must hold the fault, the others must not.
+    monkeypatch.setattr(collect, "start_probes", lambda m: m.update(path_exercised=True))
+    monkeypatch.setattr(collect, "stop_probes", lambda: ({41001: 1}, [(41001, 0)]))
+    s = scenario(sid)
+    manifest = run.execute(s)
+    assert manifest["status"] == "ok", manifest["invalid_reasons"]
+    root = collect.RUNS / manifest["run_id"]
+    found = diagnose_by_rules(change_events(root))
+    assert (found.fault_type, found.node) == (s["fault_type"], s["node"])
+    assert found.interface == s["interface"]
+    for path in root.glob("during_*"):  # swap the snapshots: before and after must be equal
+        path.write_text((root / path.name.replace("during", "post", 1)).read_text())
+    clocks = root.glob("during_clock_*")
+    assert all(path.read_text().startswith("2026") for path in clocks)
+    assert change_events(root) == []
+
+
+def test_every_evidence_file_comes_from_the_right_command(lab: Lab) -> None:
+    root = collect.RUNS / run.execute(scenario("S04"))["run_id"]
+    text = {p.name: p.read_text() for p in root.iterdir()}
+    for tag in ("pre", "during", "post"):
+        for router in collect.ROUTERS:
+            assert '"peers"' in text[f"{tag}_bgp_{router}.json"]
+            assert '"status"' in text[f"{tag}_bfd_{router}.json"]
+            assert "remote-as" in text[f"{tag}_config_{router}.txt"]
+            assert "> mtu 9500" in text[f"{tag}_interfaces_{router}.txt"]
+        assert "masquerade" in text[f"{tag}_nft_edge1.txt"]
+        assert "tcp dport 5432" in text[f"{tag}_nft_db1.txt"]
+    assert any("clab-dc-p0-api1 nc -zv -w 3 10.10.30.11 5432" in cmd for cmd in lab.log)
+    logs = collect.RUNS / "dc-p0" / "inet1" / "requests.log"
+    assert Path(*collect.REQUESTS_LOG.parts[-3:]) == Path(*logs.parts[-3:])
+
+
+def test_a_fault_that_never_applied_is_invalid(lab: Lab) -> None:
+    lab.ignored = "remote-as 65009"
+    lab.symptoms = False
+    manifest = run.execute(scenario("S02"))
+    assert manifest["status"] == "invalid_fault"
+    assert "not applied" in manifest["invalid_reasons"][0]
+
+
+def test_a_failed_insert_does_not_cost_another_rule(lab: Lab) -> None:
+    lab.ignored = "nft insert"
+    clean = lab.state()
+    assert run.execute(scenario("S04"))["status"] == "invalid_fault"
+    assert lab.state() == clean
+
+
+def test_restore_waits_for_an_interface_that_comes_up_slowly(lab: Lab, tmp_path: Path) -> None:
+    with inject_fault(scenario("S01R"), tmp_path / "r"):
+        lab.stuck_polls = 4
+    assert lab.link_up
+
+
+def test_restore_clears_what_the_symptom_check_left(lab: Lab) -> None:
+    for sid, wanted in {
+        "S03": "clab-dc-p0-web1 ip route flush cache",
+        "T03": "clab-dc-p0-api1 ip route flush cache",
+        "S05": "clab-dc-p0-api1 pkill -f ping",
+    }.items():
+        run.execute(scenario(sid))
+        assert any(wanted in cmd for cmd in lab.log), sid
+
+
+@pytest.mark.parametrize(("ms", "ok"), [(599, False), (1501, False), (None, False)])
+def test_bfd_range_has_exact_limits(ms: int | None, ok: bool) -> None:
+    assert faults.bfd_in_range(ms) is ok
+
+
+def test_only_the_failed_link_counts_as_the_bfd_symptom(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = json.dumps(
+        [{"peer": "10.0.2.0", "status": "down"}, {"peer": "10.0.1.0", "status": "up"}]
+    )
+    monkeypatch.setattr(faults, "must", lambda *a: other)
+    assert not faults.FAULTS["link_failure"].symptom(scenario("S01"), 0.0).observed
+
+
+def test_one_changed_mtu_is_not_the_whole_fault() -> None:
+    line = "3: {}@if1: <UP> mtu {} qdisc noqueue\n"
+    active = faults.FAULTS["mtu_mismatch"].active
+    assert active(line.format("eth1", 1400) + line.format("eth2", 1400))
+    assert not active(line.format("eth1", 1400) + line.format("eth2", 9500))
+    assert not faults.FAULTS["link_failure"].active("eth1@if2 LOWERLAYERDOWN aa:bb \n")
+    assert not faults.FAULTS["nat_missing"].active("")
+
+
+def test_a_probe_that_did_not_run_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    broken = subprocess.CompletedProcess([], 125, "", "no such image")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: broken)
+    with pytest.raises(RuntimeError, match="did not run"):
+        faults.sidecar("web1", "ping_df.py", "10.10.20.11", "1373")
+
+
+def test_established_ends_counts_only_sessions_that_are_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    states = {"bgp": ["Established", "Idle", "Active"], "bfd": ["up", "down"]}
+
+    def vtysh(node: str, command: str) -> str:
+        if "bfd" in command:
+            return json.dumps([{"status": s} for s in states["bfd"]])
+        return json.dumps({"peers": {str(i): {"state": s} for i, s in enumerate(states["bgp"])}})
+
+    monkeypatch.setattr(collect, "_vtysh", vtysh)
+    assert collect.established_ends() == 6 * 2  # one BGP and one BFD session on each router
+
+
+@pytest.mark.parametrize(("ends", "ok"), [([32], True), ([30, 31, 32], True), ([31] * 99, False)])
+def test_wait_converged(monkeypatch: pytest.MonkeyPatch, ends: list[int], ok: bool) -> None:
+    fake = Lab()
+    monkeypatch.setattr(time, "sleep", fake.sleep)
+    monkeypatch.setattr(time, "monotonic", lambda: fake.clock)
+    left = iter(ends)
+    monkeypatch.setattr(collect, "established_ends", lambda: next(left))
+    done, seconds = collect.wait_converged()
+    assert done is ok
+    assert ok or seconds >= collect.CONVERGE_TIMEOUT_S
+
+
+def test_a_run_that_does_not_converge_again_is_invalid(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = iter([(True, 1.0), (False, 60.0)])
+    monkeypatch.setattr(collect, "wait_converged", lambda: next(answers))
+    manifest = run.execute(scenario("S02"))
+    assert manifest["status"] == "invalid_fault" and not collect.TRUTH.exists()
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_run_exit_code(lab: Lab, valid: bool) -> None:
+    lab.symptoms = valid
+    assert run.main(["run", str(SCENARIOS / "S02.yaml")]) == (0 if valid else 1)
+
+
+def test_restored_at_is_after_the_restore(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = []
+
+    def now() -> str:
+        seen.append(lab.asn["10.0.2.4"])
+        return f"t{len(seen)}"
+
+    monkeypatch.setattr("sim.inject.utc_now", now)
+    with inject_fault(scenario("S02"), collect.RUNS / "r") as record:
+        pass
+    assert (record["injected_at"], record["restored_at"]) == ("t1", "t2")
+    assert seen == ["65000", "65000"]
+
+
+def test_run_all(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    ran: list[str] = []
+    bad: set[str] = set()
+
+    def execute(s: dict[str, Any]) -> dict[str, Any]:
+        ran.append(s["scenario_id"])
+        status = "invalid_fault" if s["scenario_id"] in bad else "ok"
+        return {"run_id": f"R{len(ran)}", "scenario_id": s["scenario_id"], "status": status}
+
+    derived: list[str] = []
+
+    def derive(source: Path, run_id: str, out: Path) -> dict[str, Any]:
+        derived.append(source.name)
+        return {"run_id": run_id, "scenario_id": "S06", "status": "ok"}
+
+    monkeypatch.setattr(run_all, "execute", execute)
+    monkeypatch.setattr(run_all, "derive_s06", derive)
+    monkeypatch.setattr(collect, "ROOT", tmp_path)
+    assert run_all.main(["x", "dev"]) == 0
+    assert ran == ["S01", "S02", "S03", "S04", "S05", "S01R", "H01", "H01", "H01"]
+    assert derived == ["R1"]  # S06 comes from the S01 run
+    assert len(json.loads((tmp_path / "data/sets/dev.json").read_text())) == 10
+    ran.clear()
+    assert run_all.main(["x", "test"]) == 0
+    assert ran == ["T01", "T02", "T03", "H01", "H01", "H01"] and derived == ["R1"]
+    bad.add("S01")
+    assert run_all.main(["x", "dev"]) == 1
+    assert derived == ["R1"]  # never from an invalid run
+
+
 def test_already_active_fault_is_not_injected(lab: Lab, tmp_path: Path) -> None:
     lab.nat = False
     with (
@@ -458,6 +670,7 @@ def test_s06_drops_evidence_and_expects_abstain(lab: Lab) -> None:
         "during_bgp_leaf2.json": '{"peers": {}}',
         "during_config_spine1.txt": "neighbor 10.0.1.1 remote-as 65101\nneighbor 10.0.1.3 bfd\n",
         "frr_spine1.log": "neighbor 10.0.1.1(leaf1) Down\nneighbor 10.0.1.3(leaf2) Up\n",
+        "frr_spine2.log": "neighbor 10.0.2.1 Down\nhostname leaf1\nneighbor 10.0.2.3 Up\n",
     }
     for name, text in content.items():
         (source / name).write_text(text)
@@ -470,7 +683,9 @@ def test_s06_drops_evidence_and_expects_abstain(lab: Lab) -> None:
         "during_bgp_leaf2.json",
         "during_config_spine1.txt",
         "frr_spine1.log",
+        "frr_spine2.log",
     }
+    assert (out / "frr_spine2.log").read_text() == "neighbor 10.0.2.3 Up\n"
     for path in out.iterdir():
         text = path.read_text()
         assert "leaf1" not in text and "10.0.1.1" not in text, path
