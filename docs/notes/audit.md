@@ -89,26 +89,26 @@ Status: **fixed**, **text** (a claim was corrected), **open** (needs the lab, ne
 
 ## Tests (T)
 
-230 single defects were put into the code of `p5-done`. 89 were caught by the tests, 140 were not, and 1 changed nothing. The verdicts below are for the code after the fixes of the other findings. Only the gaps that could change a result, leak an answer or leave the lab broken were closed.
+230 single defects were put into the code of `p5-done`. 89 were caught by the tests, 140 were not, and 1 changed nothing. The verdicts are from an agent that put 90 such defects into the code after the fixes of the other findings, before the tests below were written. Only the gaps that could change a result, leak an answer or leave the lab broken were closed.
 
-| ID | Defects that no test noticed | Status |
-|---|---|---|
-| T1, T15 | "During" evidence taken after the restore, or from the wrong command | closed: a whole fake run must lead back to the injected fault |
-| T2 | `make freeze` without its secret and leak checks | closed |
-| T3 | Generated configuration: route-maps, BFD, multipath, VLANs, ASNs, firewall hook | closed: `tests/test_config.py` compares with the values of PLAN |
-| T4 | Convergence checks that always succeed | closed |
-| T5 | `verify.sh` with most of its checks removed | closed: each check fails on its own |
-| T6 | Restore skipped after an interruption | closed |
-| T7 | Citation check loosened | closed |
-| T8 | Replay that never fails, wrong model ranking | closed |
-| T10, T11 | Fault validity limits, side effects of the restore | closed |
-| T12 | S06 that keeps evidence of leaf1, wrong sets in run-all | closed |
-| T13 | Leak guard without some fault names | closed |
-| T16 | Rules that take a repair for a cause | closed |
-| T9 | Retrieval experiment: search depth, device filter, embedding (pooling, mask, prefix) | recall and fusion closed, the rest open |
-| T14 | `make recovery`: target, exit code, `min` instead of `max` | open, except for a flow that died |
-| T17 | LLM client: which errors are retried, 503 reported as quota | open |
-| T18 | Makefile targets, `make ask` output, the probe scripts themselves, the API and the seed data | open |
+| ID | Defects that no test noticed | Verdict | Severity | Status |
+|---|---|---|---|---|
+| T1, T15 | "During" evidence taken after the restore, or from the wrong command | CONFIRMED, T15 partly | high | closed: a whole fake run must lead back to the injected fault |
+| T2 | `make freeze` without its secret and leak checks | CONFIRMED | high | closed |
+| T3 | Generated configuration: route-maps, BFD, multipath, VLANs, ASNs, firewall hook | PARTLY CONFIRMED | medium | closed: `tests/test_config.py` compares with the values of PLAN |
+| T4 | Convergence checks that always succeed | CONFIRMED | medium to high | closed |
+| T5 | `verify.sh` with most of its checks removed | CONFIRMED | medium to high | closed: each check fails on its own |
+| T6 | Restore skipped after an interruption | REJECTED for the fixed code | n/a | closed |
+| T7 | Citation check loosened | CONFIRMED | medium | closed |
+| T8 | Replay that never fails, wrong model ranking | PARTLY CONFIRMED | low to medium | closed |
+| T10, T11 | Fault validity limits, side effects of the restore | CONFIRMED | medium to high | closed |
+| T12 | S06 that keeps evidence of leaf1, wrong sets in run-all | CONFIRMED | medium to high | closed |
+| T13 | Leak guard without some fault names | PARTLY CONFIRMED | medium | closed |
+| T16 | Rules that take a repair for a cause | CONFIRMED | low to medium | closed |
+| T9 | Retrieval experiment: search depth, device filter, embedding (pooling, mask, prefix) | CONFIRMED | medium | recall and fusion closed, the rest open |
+| T14 | `make recovery`: target, exit code, `min` instead of `max` | PARTLY CONFIRMED | medium | open, except for a flow that died |
+| T17 | LLM client: which errors are retried, 503 reported as quota | CONFIRMED | low to medium | open |
+| T18 | Makefile targets, `make ask` output, the probe scripts themselves, the API and the seed data | CONFIRMED | low | open |
 
 32 defects of these kinds were put back one at a time into the final code. 31 are caught, and one changes nothing.
 
